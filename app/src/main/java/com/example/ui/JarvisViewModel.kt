@@ -1,0 +1,693 @@
+package com.example.ui
+
+import android.app.Application
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.data.CallLogEntity
+import com.example.data.JarvisAiRepository
+import com.example.data.JarvisDatabase
+import com.example.data.JarvisPreferences
+import com.example.data.LocalCommand
+import com.example.data.MessageEntity
+import com.example.data.UserSettings
+import com.example.ui.components.JarvisVisualState
+import com.example.ui.theme.HudTheme
+import com.example.voice.CallAlertHelper
+import com.example.voice.VoiceEngine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+private const val TAG = "JarvisViewModel"
+
+enum class JarvisTab { CORE, COMMS, CALLS }
+
+enum class CallPhase { IDLE, RINGING, ACTIVE }
+
+data class CallState(
+    val phase: CallPhase = CallPhase.IDLE,
+    val topic: String = "Priority Voice Briefing",
+    val durationSeconds: Int = 0,
+    val isMuted: Boolean = false,
+    val isSpeakerEnabled: Boolean = true,
+    val liveCaption: String = "",
+    val direction: String = "INCOMING_AI"
+)
+
+data class ScheduledCallback(
+    val topic: String,
+    val remainingSeconds: Int,
+    val totalSeconds: Int
+)
+
+data class JarvisUiState(
+    val activeTab: JarvisTab = JarvisTab.CORE,
+    val visualState: JarvisVisualState = JarvisVisualState.STANDBY,
+    val streamingText: String = "",
+    val latestReply: String = "All systems nominal. Tap the core or enter a directive to begin.",
+    val errorBanner: String? = null,
+    val isProcessing: Boolean = false,
+    val isSettingsOpen: Boolean = false,
+    val callState: CallState = CallState(),
+    val scheduledCallback: ScheduledCallback? = null,
+    val pendingMicAction: Boolean = false,
+    val snackMessage: String? = null
+)
+
+class JarvisViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val database = JarvisDatabase.getInstance(application)
+    private val messageDao = database.messageDao()
+    private val callLogDao = database.callLogDao()
+    private val preferences = JarvisPreferences(application)
+    private val aiRepository = JarvisAiRepository()
+    private val voiceEngine = VoiceEngine(application)
+    private val callAlertHelper = CallAlertHelper(application)
+
+    private var activeAiJob: Job? = null
+    private var callbackTimerJob: Job? = null
+    private var callDurationJob: Job? = null
+
+    val settings: StateFlow<UserSettings> = preferences.settingsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = UserSettings()
+    )
+
+    val messages: StateFlow<List<MessageEntity>> = messageDao.observeMessages().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
+
+    val callLogs: StateFlow<List<CallLogEntity>> = callLogDao.observeCallLogs().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = emptyList()
+    )
+
+    val isListening: StateFlow<Boolean> = voiceEngine.isListening
+    val isSpeaking: StateFlow<Boolean> = voiceEngine.isSpeaking
+    val partialTranscript: StateFlow<String> = voiceEngine.partialTranscript
+    val audioLevel: StateFlow<Float> = voiceEngine.audioLevel
+    val spectrum: StateFlow<List<Float>> = voiceEngine.spectrum
+
+    private val _uiState = MutableStateFlow(JarvisUiState())
+    val uiState: StateFlow<JarvisUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            settings.collect { s ->
+                voiceEngine.updateVoiceTuning(s.ttsRate, s.ttsPitch)
+            }
+        }
+        viewModelScope.launch {
+            isListening.collect { listening ->
+                refreshVisualState(listeningOverride = listening)
+            }
+        }
+        viewModelScope.launch {
+            isSpeaking.collect { speaking ->
+                refreshVisualState(speakingOverride = speaking)
+            }
+        }
+    }
+
+    private fun refreshVisualState(
+        listeningOverride: Boolean? = null,
+        speakingOverride: Boolean? = null
+    ) {
+        val current = _uiState.value
+        val listening = listeningOverride ?: isListening.value
+        val speaking = speakingOverride ?: isSpeaking.value
+        val next = when {
+            current.callState.phase == CallPhase.RINGING -> JarvisVisualState.RINGING
+            current.callState.phase == CallPhase.ACTIVE -> when {
+                current.isProcessing -> JarvisVisualState.THINKING
+                speaking -> JarvisVisualState.SPEAKING
+                listening -> JarvisVisualState.LISTENING
+                else -> JarvisVisualState.IN_CALL
+            }
+            listening -> JarvisVisualState.LISTENING
+            current.isProcessing -> JarvisVisualState.THINKING
+            speaking -> JarvisVisualState.SPEAKING
+            current.errorBanner != null -> JarvisVisualState.ERROR
+            else -> JarvisVisualState.STANDBY
+        }
+        if (current.visualState != next) {
+            _uiState.update { it.copy(visualState = next) }
+        }
+    }
+
+    fun selectTab(tab: JarvisTab) {
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+        _uiState.update { it.copy(activeTab = tab) }
+    }
+
+    fun openSettings(open: Boolean) {
+        _uiState.update { it.copy(isSettingsOpen = open) }
+    }
+
+    fun dismissError() {
+        _uiState.update { it.copy(errorBanner = null) }
+        refreshVisualState()
+    }
+
+    fun consumeSnackMessage() {
+        _uiState.update { it.copy(snackMessage = null) }
+    }
+
+    fun postNotice(message: String) {
+        _uiState.update { it.copy(snackMessage = message) }
+    }
+
+    fun toggleListening() {
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+        if (isListening.value) {
+            voiceEngine.stopListening()
+            return
+        }
+        if (isSpeaking.value) {
+            voiceEngine.stopSpeaking(invokeCallback = false)
+            return
+        }
+        startVoiceCapture(isDuringCall = _uiState.value.callState.phase == CallPhase.ACTIVE)
+    }
+
+    fun startVoiceCapture(isDuringCall: Boolean = false) {
+        _uiState.update { it.copy(errorBanner = null) }
+        voiceEngine.startListening(
+            onResult = { transcript ->
+                if (transcript.isNotBlank()) {
+                    submitPrompt(transcript, fromCall = isDuringCall)
+                }
+            },
+            onError = { message, unavailable ->
+                if (unavailable) {
+                    _uiState.update { it.copy(snackMessage = message) }
+                } else {
+                    _uiState.update { it.copy(snackMessage = message) }
+                }
+                refreshVisualState()
+            }
+        )
+    }
+
+    fun stopSpeaking() {
+        voiceEngine.stopSpeaking(invokeCallback = false)
+        refreshVisualState()
+    }
+
+    fun replayMessage(text: String) {
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+        voiceEngine.speak(text)
+    }
+
+    fun submitPrompt(rawInput: String, fromCall: Boolean = false) {
+        val prompt = rawInput.trim()
+        if (prompt.isEmpty()) return
+
+        voiceEngine.stopListening()
+        _uiState.update { it.copy(errorBanner = null, streamingText = "") }
+
+        viewModelScope.launch {
+            val savedUser = messageDao.insert(
+                MessageEntity(role = "user", text = prompt, isFromCall = fromCall)
+            )
+            Log.d(TAG, "Logged user message id=$savedUser")
+
+            // Check direct natural-language device actions first
+            val localCmd = aiRepository.detectLocalCommand(prompt, settings.value.phoneNumber)
+            when (localCmd) {
+                is LocalCommand.ScheduleCallback -> {
+                    scheduleCallback(localCmd.delaySeconds, localCmd.topic)
+                    val ack = if (localCmd.delaySeconds <= 3) {
+                        "Right away, ${settings.value.userName}. Routing an incoming voice call to your HUD now."
+                    } else {
+                        "Understood, ${settings.value.userName}. I will call you in ${formatHumanDelay(localCmd.delaySeconds)} regarding ${localCmd.topic}."
+                    }
+                    persistAndSpeakJarvisReply(ack, fromCall = fromCall, continueCallLoop = false)
+                    return@launch
+                }
+                is LocalCommand.SwitchTheme -> {
+                    preferences.updateHudTheme(localCmd.theme)
+                    val ack = "Holographic signature recalibrated to ${localCmd.theme.displayName}, ${settings.value.userName}."
+                    persistAndSpeakJarvisReply(ack, fromCall = fromCall, continueCallLoop = fromCall)
+                    return@launch
+                }
+                is LocalCommand.DialNumber -> {
+                    val opened = callAlertHelper.openSystemDialer(localCmd.number)
+                    if (opened) {
+                        callLogDao.insert(
+                            CallLogEntity(
+                                topic = "Dial ${localCmd.number}",
+                                direction = "SYSTEM_DIAL",
+                                status = "DIALED"
+                            )
+                        )
+                    }
+                    val ack = if (opened) {
+                        "Opening the system dialer for ${localCmd.number}."
+                    } else {
+                        "I could not launch the phone dialer on this device."
+                    }
+                    persistAndSpeakJarvisReply(ack, fromCall = fromCall, continueCallLoop = false)
+                    return@launch
+                }
+                LocalCommand.ClearLog -> {
+                    clearTranscript()
+                    return@launch
+                }
+                null -> Unit
+            }
+
+            // Stream genuine Gemini AI response via Firebase AI Logic
+            activeAiJob?.cancel()
+            activeAiJob = launch {
+                _uiState.update { it.copy(isProcessing = true, streamingText = "") }
+                refreshVisualState()
+                try {
+                    val historySnapshot = messages.value.dropLast(1)
+                    val fullText = aiRepository.sendMessageStream(
+                        userName = settings.value.userName,
+                        history = historySnapshot,
+                        prompt = prompt,
+                        onChunk = { accumulated ->
+                            _uiState.update {
+                                it.copy(
+                                    streamingText = accumulated,
+                                    latestReply = accumulated,
+                                    callState = if (fromCall) it.callState.copy(liveCaption = accumulated) else it.callState
+                                )
+                            }
+                        }
+                    )
+                    if (fullText.isNotBlank()) {
+                        persistAndSpeakJarvisReply(
+                            text = fullText,
+                            fromCall = fromCall,
+                            continueCallLoop = fromCall && settings.value.handsFreeCallLoop
+                        )
+                    } else {
+                        handleAiError("Model returned an empty response.", fromCall)
+                    }
+                } catch (e: TimeoutCancellationException) {
+                    Log.e(TAG, "AI generation timed out after fallback", e)
+                    handleAiError("Neural link timed out. Please try again.", fromCall)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Firebase AI Logic error", e)
+                    handleAiError(e.localizedMessage ?: "Unable to reach Jarvis core.", fromCall)
+                } finally {
+                    _uiState.update { it.copy(isProcessing = false, streamingText = "") }
+                    refreshVisualState()
+                }
+            }
+        }
+    }
+
+    private suspend fun persistAndSpeakJarvisReply(
+        text: String,
+        fromCall: Boolean,
+        continueCallLoop: Boolean
+    ) {
+        messageDao.insert(
+            MessageEntity(role = "jarvis", text = text, isFromCall = fromCall)
+        )
+        _uiState.update {
+            it.copy(
+                latestReply = text,
+                streamingText = "",
+                isProcessing = false,
+                callState = if (fromCall) it.callState.copy(liveCaption = text) else it.callState
+            )
+        }
+        val shouldSpeak = if (fromCall) {
+            _uiState.value.callState.isSpeakerEnabled
+        } else {
+            settings.value.autoSpeak
+        }
+        if (shouldSpeak) {
+            voiceEngine.speak(text) {
+                if (continueCallLoop &&
+                    _uiState.value.callState.phase == CallPhase.ACTIVE &&
+                    !_uiState.value.callState.isMuted
+                ) {
+                    startVoiceCapture(isDuringCall = true)
+                }
+            }
+        } else if (continueCallLoop &&
+            _uiState.value.callState.phase == CallPhase.ACTIVE &&
+            !_uiState.value.callState.isMuted
+        ) {
+            startVoiceCapture(isDuringCall = true)
+        }
+        refreshVisualState()
+    }
+
+    private suspend fun handleAiError(message: String, fromCall: Boolean) {
+        messageDao.insert(
+            MessageEntity(role = "jarvis", text = message, isFromCall = fromCall, isError = true)
+        )
+        _uiState.update {
+            it.copy(
+                errorBanner = message,
+                latestReply = message,
+                isProcessing = false,
+                streamingText = "",
+                callState = if (fromCall) it.callState.copy(liveCaption = message) else it.callState
+            )
+        }
+        refreshVisualState()
+    }
+
+    // ---- Callback & Incoming Call System ----
+
+    fun triggerIncomingCallNow(topic: String = "Priority Voice Briefing") {
+        val cleanTopic = topic.trim().ifBlank { "Priority Voice Briefing" }
+        callbackTimerJob?.cancel()
+        callbackTimerJob = null
+        _uiState.update { it.copy(scheduledCallback = null) }
+        launchRingingState(cleanTopic, direction = "INCOMING_AI")
+    }
+
+    fun scheduleCallback(delaySeconds: Int, topic: String = "Priority Voice Briefing") {
+        val safeDelay = delaySeconds.coerceIn(1, 3600)
+        val cleanTopic = topic.trim().ifBlank { "Priority Voice Briefing" }
+        callbackTimerJob?.cancel()
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+
+        if (safeDelay <= 1) {
+            launchRingingState(cleanTopic, direction = "SCHEDULED_AI")
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                scheduledCallback = ScheduledCallback(
+                    topic = cleanTopic,
+                    remainingSeconds = safeDelay,
+                    totalSeconds = safeDelay
+                ),
+                snackMessage = "Callback armed for ${formatHumanDelay(safeDelay)}"
+            )
+        }
+
+        callbackTimerJob = viewModelScope.launch {
+            var remaining = safeDelay
+            while (remaining > 0) {
+                delay(1_000L)
+                remaining -= 1
+                _uiState.update { state ->
+                    state.copy(
+                        scheduledCallback = state.scheduledCallback?.copy(remainingSeconds = remaining)
+                    )
+                }
+            }
+            _uiState.update { it.copy(scheduledCallback = null) }
+            launchRingingState(cleanTopic, direction = "SCHEDULED_AI")
+        }
+    }
+
+    fun cancelScheduledCallback() {
+        callbackTimerJob?.cancel()
+        callbackTimerJob = null
+        val prev = _uiState.value.scheduledCallback
+        _uiState.update {
+            it.copy(
+                scheduledCallback = null,
+                snackMessage = "Callback cancelled"
+            )
+        }
+        if (prev != null) {
+            viewModelScope.launch {
+                callLogDao.insert(
+                    CallLogEntity(
+                        topic = prev.topic,
+                        direction = "SCHEDULED_AI",
+                        status = "CANCELLED"
+                    )
+                )
+            }
+        }
+    }
+
+    private fun launchRingingState(topic: String, direction: String) {
+        voiceEngine.stopListening()
+        voiceEngine.stopSpeaking(invokeCallback = false)
+        _uiState.update {
+            it.copy(
+                callState = CallState(
+                    phase = CallPhase.RINGING,
+                    topic = topic,
+                    durationSeconds = 0,
+                    isMuted = false,
+                    isSpeakerEnabled = true,
+                    liveCaption = "Incoming secure voice link…",
+                    direction = direction
+                )
+            )
+        }
+        refreshVisualState()
+        callAlertHelper.startRinging(settings.value.hapticsEnabled)
+        callAlertHelper.postIncomingCallNotification(topic)
+    }
+
+    fun acceptIncomingCall() {
+        val currentCall = _uiState.value.callState
+        if (currentCall.phase == CallPhase.ACTIVE) return
+        callAlertHelper.stopRinging()
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+
+        _uiState.update {
+            it.copy(
+                callState = currentCall.copy(
+                    phase = CallPhase.ACTIVE,
+                    durationSeconds = 0,
+                    liveCaption = "Establishing encrypted voice channel…"
+                )
+            )
+        }
+        refreshVisualState()
+
+        callDurationJob?.cancel()
+        callDurationJob = viewModelScope.launch {
+            while (_uiState.value.callState.phase == CallPhase.ACTIVE) {
+                delay(1_000L)
+                _uiState.update { s ->
+                    s.copy(callState = s.callState.copy(durationSeconds = s.callState.durationSeconds + 1))
+                }
+            }
+        }
+
+        // Generate real live Gemini spoken opening greeting for the call!
+        activeAiJob?.cancel()
+        activeAiJob = viewModelScope.launch {
+            _uiState.update { it.copy(isProcessing = true) }
+            refreshVisualState()
+            try {
+                val greeting = aiRepository.generateCallGreeting(
+                    userName = settings.value.userName,
+                    topic = currentCall.topic,
+                    onChunk = { partial ->
+                        _uiState.update { s ->
+                            s.copy(callState = s.callState.copy(liveCaption = partial))
+                        }
+                    }
+                )
+                if (greeting.isNotBlank()) {
+                    persistAndSpeakJarvisReply(
+                        text = greeting,
+                        fromCall = true,
+                        continueCallLoop = settings.value.handsFreeCallLoop
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Call greeting generation failed", e)
+                handleAiError(
+                    e.localizedMessage ?: "Voice briefing unavailable. Check neural link.",
+                    fromCall = true
+                )
+            } finally {
+                _uiState.update { it.copy(isProcessing = false) }
+                refreshVisualState()
+            }
+        }
+    }
+
+    fun declineIncomingCall() {
+        val prev = _uiState.value.callState
+        callAlertHelper.stopRinging()
+        callDurationJob?.cancel()
+        activeAiJob?.cancel()
+        _uiState.update { it.copy(callState = CallState()) }
+        refreshVisualState()
+        viewModelScope.launch {
+            callLogDao.insert(
+                CallLogEntity(
+                    topic = prev.topic,
+                    direction = prev.direction,
+                    status = "DECLINED",
+                    durationSeconds = 0
+                )
+            )
+        }
+    }
+
+    fun endActiveCall() {
+        val prev = _uiState.value.callState
+        callAlertHelper.stopRinging()
+        callDurationJob?.cancel()
+        activeAiJob?.cancel()
+        voiceEngine.stopListening()
+        voiceEngine.stopSpeaking(invokeCallback = false)
+        _uiState.update {
+            it.copy(
+                callState = CallState(),
+                isProcessing = false,
+                streamingText = "",
+                snackMessage = "Call ended (${prev.durationSeconds}s)"
+            )
+        }
+        refreshVisualState()
+        viewModelScope.launch {
+            callLogDao.insert(
+                CallLogEntity(
+                    topic = prev.topic,
+                    direction = prev.direction,
+                    status = "COMPLETED",
+                    durationSeconds = prev.durationSeconds
+                )
+            )
+        }
+    }
+
+    fun toggleCallMute() {
+        val nextMuted = !_uiState.value.callState.isMuted
+        if (nextMuted) {
+            voiceEngine.stopListening()
+        }
+        _uiState.update { it.copy(callState = it.callState.copy(isMuted = nextMuted)) }
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+    }
+
+    fun toggleCallSpeaker() {
+        val nextSpeaker = !_uiState.value.callState.isSpeakerEnabled
+        if (!nextSpeaker) {
+            voiceEngine.stopSpeaking(invokeCallback = false)
+        }
+        _uiState.update { it.copy(callState = it.callState.copy(isSpeakerEnabled = nextSpeaker)) }
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+    }
+
+    fun handleNotificationCallIntent(topic: String?, autoAccept: Boolean) {
+        val resolvedTopic = topic?.takeIf { it.isNotBlank() } ?: "Priority Voice Briefing"
+        if (_uiState.value.callState.phase == CallPhase.IDLE) {
+            launchRingingState(resolvedTopic, direction = "SCHEDULED_AI")
+        }
+        if (autoAccept) {
+            acceptIncomingCall()
+        }
+    }
+
+    fun openSystemDialer(number: String) {
+        val target = number.ifBlank { settings.value.phoneNumber }
+        val ok = callAlertHelper.openSystemDialer(target)
+        if (ok) {
+            viewModelScope.launch {
+                callLogDao.insert(
+                    CallLogEntity(
+                        topic = if (target.isBlank()) "System Phone Dialer" else "Dial $target",
+                        direction = "SYSTEM_DIAL",
+                        status = "DIALED"
+                    )
+                )
+            }
+        } else {
+            _uiState.update { it.copy(snackMessage = "Phone dialer app is unavailable.") }
+        }
+    }
+
+    // ---- Transcript & Settings ----
+
+    fun clearTranscript() {
+        viewModelScope.launch {
+            messageDao.clearAll()
+            _uiState.update {
+                it.copy(
+                    latestReply = "Transcript cleared. Ready for your next directive, ${settings.value.userName}.",
+                    errorBanner = null,
+                    snackMessage = "Transcript cleared"
+                )
+            }
+        }
+    }
+
+    fun updateUserName(name: String) {
+        viewModelScope.launch { preferences.updateUserName(name) }
+    }
+
+    fun updatePhoneNumber(phone: String) {
+        viewModelScope.launch { preferences.updatePhoneNumber(phone) }
+    }
+
+    fun updateHudTheme(theme: HudTheme) {
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+        viewModelScope.launch { preferences.updateHudTheme(theme) }
+    }
+
+    fun updateTtsRate(rate: Float) {
+        viewModelScope.launch { preferences.updateTtsRate(rate) }
+    }
+
+    fun updateTtsPitch(pitch: Float) {
+        viewModelScope.launch { preferences.updateTtsPitch(pitch) }
+    }
+
+    fun updateAutoSpeak(enabled: Boolean) {
+        viewModelScope.launch { preferences.updateAutoSpeak(enabled) }
+    }
+
+    fun updateHandsFreeCallLoop(enabled: Boolean) {
+        viewModelScope.launch { preferences.updateHandsFreeCallLoop(enabled) }
+    }
+
+    fun updateHaptics(enabled: Boolean) {
+        viewModelScope.launch { preferences.updateHaptics(enabled) }
+    }
+
+    fun testVoice() {
+        voiceEngine.speak(
+            "All systems operational, ${settings.value.userName}. Voice calibration complete."
+        )
+    }
+
+    private fun formatHumanDelay(seconds: Int): String {
+        return when {
+            seconds < 60 -> "$seconds seconds"
+            seconds % 60 == 0 -> "${seconds / 60} ${if (seconds == 60) "minute" else "minutes"}"
+            else -> "${seconds / 60}m ${seconds % 60}s"
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        activeAiJob?.cancel()
+        callbackTimerJob?.cancel()
+        callDurationJob?.cancel()
+        callAlertHelper.stopRinging()
+        voiceEngine.release()
+    }
+}
