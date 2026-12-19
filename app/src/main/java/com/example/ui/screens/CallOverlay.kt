@@ -139,6 +139,13 @@ fun CallOverlay(
                     color = TextPrimary,
                     textAlign = TextAlign.Center
                 )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "${callState.callerNumber} · ${if (callState.viaNativePhoneApp) "PHONE APP" else "DIRECT LINK"}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = TextSecondary,
+                    textAlign = TextAlign.Center
+                )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = callState.topic,

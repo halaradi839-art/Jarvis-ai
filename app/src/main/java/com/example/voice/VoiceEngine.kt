@@ -2,6 +2,7 @@ package com.example.voice
 
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -10,7 +11,10 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import android.util.Log
+import com.example.data.AiPersona
+import com.example.data.VoiceGender
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
@@ -38,8 +42,10 @@ class VoiceEngine(private val context: Context) {
     private var ttsReady = false
     private var speechPulseJob: Job? = null
 
-    private var currentSpeechRate = 1.02f
-    private var currentSpeechPitch = 0.94f
+    private var currentSpeechRate = AiPersona.JARVIS.defaultRate
+    private var currentSpeechPitch = AiPersona.JARVIS.defaultPitch
+    private var currentPersona: AiPersona = AiPersona.JARVIS
+    private var pendingUtterance: Pair<String, (() -> Unit)?>? = null
 
     private var onFinalTranscript: ((String) -> Unit)? = null
     private var onSpeechError: ((String, Boolean) -> Unit)? = null
@@ -69,15 +75,12 @@ class VoiceEngine(private val context: Context) {
             tts = TextToSpeech(context.applicationContext) { status ->
                 if (status == TextToSpeech.SUCCESS) {
                     val engine = tts ?: return@TextToSpeech
-                    val british = Locale.UK
-                    val result = engine.setLanguage(british)
-                    if (result == TextToSpeech.LANG_MISSING_DATA ||
-                        result == TextToSpeech.LANG_NOT_SUPPORTED
-                    ) {
-                        engine.setLanguage(Locale.US)
-                    }
-                    engine.setSpeechRate(currentSpeechRate)
-                    engine.setPitch(currentSpeechPitch)
+                    engine.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
                     engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {
                             mainHandler.post {
@@ -106,7 +109,12 @@ class VoiceEngine(private val context: Context) {
                         }
                     })
                     ttsReady = true
-                    Log.d(TAG, "TextToSpeech initialized successfully.")
+                    applyPersonaVoice(currentPersona, currentSpeechRate, currentSpeechPitch)
+                    Log.d(TAG, "TextToSpeech initialized with ${engine.voices?.size ?: 0} voices.")
+                    pendingUtterance?.let { (text, cb) ->
+                        pendingUtterance = null
+                        speakInternal(text, queueMode = TextToSpeech.QUEUE_FLUSH, onDone = cb)
+                    }
                 } else {
                     Log.w(TAG, "TextToSpeech init failed with status=$status")
                 }
@@ -116,19 +124,134 @@ class VoiceEngine(private val context: Context) {
         }
     }
 
-    fun updateVoiceTuning(rate: Float, pitch: Float, preferUk: Boolean = true) {
+    fun updateVoiceTuning(
+        rate: Float,
+        pitch: Float,
+        persona: AiPersona = currentPersona
+    ) {
         currentSpeechRate = rate.coerceIn(0.7f, 1.4f)
         currentSpeechPitch = pitch.coerceIn(0.7f, 1.3f)
-        val engine = tts ?: return
+        currentPersona = persona
         if (ttsReady) {
-            val desired = if (preferUk) Locale.UK else Locale.US
-            val res = engine.setLanguage(desired)
-            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
-                engine.setLanguage(Locale.US)
-            }
+            applyPersonaVoice(persona, currentSpeechRate, currentSpeechPitch)
         }
-        engine.setSpeechRate(currentSpeechRate)
-        engine.setPitch(currentSpeechPitch)
+    }
+
+    fun setCallAudioMode(inCall: Boolean) {
+        val engine = tts ?: return
+        val usage = if (inCall) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_ASSISTANT
+        try {
+            engine.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(usage)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Unable to update TTS audio attributes", e)
+        }
+    }
+
+    /**
+     * Picks the closest accent- and gender-matched installed Android TTS voice for
+     * each AI persona so Jarvis (British male), Friday (Irish female), Edith (crisp US female),
+     * Dum-E (low workshop bot), Karen (warm US female), and Veronica (British female)
+     * sound genuinely distinct using built-in device voices.
+     */
+    private fun applyPersonaVoice(persona: AiPersona, rate: Float, pitch: Float) {
+        val engine = tts ?: return
+        try {
+            val englishVoices = engine.voices.orEmpty()
+                .filter { !it.isNetworkConnectionRequired && it.locale.language.equals("en", ignoreCase = true) }
+                .sortedWith(compareByDescending<Voice> { it.quality }.thenBy { it.name })
+
+            val femaleTokens = listOf(
+                "gba", "gbc", "fis", "sfg", "tpf", "tpc", "iob", "iof", "f0",
+                "wavenet-a", "wavenet-c", "wavenet-e", "wavenet-f",
+                "neural2-c", "neural2-e", "neural2-f", "studio-o",
+                "samantha", "karen", "moira", "fiona", "serena", "kate",
+                "martha", "victoria", "tessa", "amy", "emma"
+            )
+            val maleTokens = listOf(
+                "gbb", "gbd", "rjs", "iom", "iol", "iog", "tpd", "m0",
+                "wavenet-b", "wavenet-d", "neural2-d", "neural2-j", "studio-q",
+                "daniel", "oliver", "arthur", "alex", "tom", "fred", "george", "james"
+            )
+            val femaleWordRegex = Regex("""\bfemale\b""")
+            val maleWordRegex = Regex("""\bmale\b""")
+
+            fun matchesGender(voice: Voice): Boolean {
+                val combined = "${voice.name} ${voice.features.orEmpty().joinToString(" ")}"
+                    .lowercase(Locale.ROOT)
+                val isFemale = femaleWordRegex.containsMatchIn(combined) ||
+                    (femaleTokens.any { it in combined } && !maleWordRegex.containsMatchIn(combined))
+                val isMale = maleWordRegex.containsMatchIn(combined) ||
+                    (maleTokens.any { it in combined } && !femaleWordRegex.containsMatchIn(combined))
+                return when (persona.voiceGender) {
+                    VoiceGender.FEMALE -> isFemale
+                    VoiceGender.MALE -> isMale
+                }
+            }
+
+            var chosen: Voice? = null
+            for (country in persona.preferredCountryCodes) {
+                val countryVoices = englishVoices.filter {
+                    it.locale.country.equals(country, ignoreCase = true)
+                }
+                val matched = countryVoices.filter(::matchesGender)
+                if (matched.isNotEmpty()) {
+                    chosen = matched[persona.voiceSlot % matched.size]
+                    break
+                }
+            }
+
+            if (chosen == null) {
+                val anyGenderMatch = englishVoices.filter(::matchesGender)
+                if (anyGenderMatch.isNotEmpty()) {
+                    chosen = anyGenderMatch[persona.voiceSlot % anyGenderMatch.size]
+                }
+            }
+
+            if (chosen == null) {
+                val fallbackCountry = persona.preferredCountryCodes
+                    .firstNotNullOfOrNull { country ->
+                        englishVoices.filter { it.locale.country.equals(country, ignoreCase = true) }
+                            .takeIf { it.isNotEmpty() }
+                    }
+                    ?: englishVoices
+                if (fallbackCountry.isNotEmpty()) {
+                    chosen = fallbackCountry[persona.voiceSlot % fallbackCountry.size]
+                }
+            }
+
+            if (chosen != null) {
+                engine.voice = chosen
+                Log.d(TAG, "Assigned voice '${chosen.name}' (${chosen.locale}, q=${chosen.quality}) for ${persona.displayName}")
+            } else {
+                val desiredLocale = when (persona.preferredCountryCodes.firstOrNull()) {
+                    "IE" -> Locale("en", "IE")
+                    "GB" -> Locale.UK
+                    else -> Locale.US
+                }
+                val res = engine.setLanguage(desiredLocale)
+                if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    val ukFallback = if (persona.preferredCountryCodes.contains("GB")) {
+                        engine.setLanguage(Locale.UK)
+                    } else {
+                        TextToSpeech.LANG_NOT_SUPPORTED
+                    }
+                    if (ukFallback == TextToSpeech.LANG_MISSING_DATA || ukFallback == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        engine.setLanguage(Locale.US)
+                    }
+                }
+            }
+            engine.setSpeechRate(rate)
+            engine.setPitch(pitch)
+        } catch (e: Exception) {
+            Log.w(TAG, "Error selecting voice for ${persona.displayName}", e)
+            engine.setSpeechRate(rate)
+            engine.setPitch(pitch)
+        }
     }
 
     fun isRecognitionAvailable(): Boolean = try {
@@ -194,31 +317,56 @@ class VoiceEngine(private val context: Context) {
         }
     }
 
-    fun speak(text: String, onDone: (() -> Unit)? = null) {
+    fun speak(
+        text: String,
+        flush: Boolean = true,
+        onDone: (() -> Unit)? = null
+    ) {
         mainHandler.post {
             val sanitized = text
                 .replace(Regex("""[*_`#]+"""), "")
                 .replace(Regex("""\s+"""), " ")
                 .trim()
-            if (sanitized.isBlank() || !ttsReady) {
+            if (sanitized.isBlank()) {
                 onDone?.invoke()
                 return@post
             }
-            onSpeakCompleted = onDone
-            try {
-                val utteranceId = UUID.randomUUID().toString()
-                tts?.setSpeechRate(currentSpeechRate)
-                tts?.setPitch(currentSpeechPitch)
-                tts?.speak(sanitized, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-            } catch (e: Exception) {
-                Log.e(TAG, "TTS speak failed", e)
-                finishSpeaking(invokeCallback = true)
+            if (!ttsReady) {
+                pendingUtterance = sanitized to onDone
+                return@post
             }
+            speakInternal(
+                text = sanitized,
+                queueMode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD,
+                onDone = onDone
+            )
         }
+    }
+
+    private fun speakInternal(text: String, queueMode: Int, onDone: (() -> Unit)?) {
+        onSpeakCompleted = onDone
+        try {
+            val utteranceId = UUID.randomUUID().toString()
+            applyPersonaVoice(currentPersona, currentSpeechRate, currentSpeechPitch)
+            tts?.speak(text, queueMode, null, utteranceId)
+        } catch (e: Exception) {
+            Log.e(TAG, "TTS speak failed", e)
+            finishSpeaking(invokeCallback = true)
+        }
+    }
+
+    fun speakAsPersona(persona: AiPersona, text: String, onDone: (() -> Unit)? = null) {
+        updateVoiceTuning(
+            rate = persona.defaultRate,
+            pitch = persona.defaultPitch,
+            persona = persona
+        )
+        speak(text, flush = true, onDone = onDone)
     }
 
     fun stopSpeaking(invokeCallback: Boolean = false) {
         mainHandler.post {
+            pendingUtterance = null
             try {
                 tts?.stop()
             } catch (e: Exception) {
@@ -338,6 +486,7 @@ class VoiceEngine(private val context: Context) {
     fun release() {
         mainHandler.post {
             speechPulseJob?.cancel()
+            pendingUtterance = null
             try {
                 speechRecognizer?.destroy()
                 speechRecognizer = null

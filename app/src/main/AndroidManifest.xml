@@ -3,14 +3,16 @@
 
     <!-- Network for Firebase AI Logic -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Voice recognition for hands-free Jarvis interaction -->
+    <!-- Voice recognition for hands-free AI interaction -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- Haptic pulse & ring vibration for incoming Jarvis calls -->
+    <!-- Haptic pulse & ring vibration for incoming AI calls -->
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- High-priority notification alerts when scheduled Jarvis callbacks arrive -->
+    <!-- High-priority notification alerts when scheduled AI callbacks arrive -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Android Telecom framework permission to register AI calling account -->
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
 
-    <!-- Required on Android 11+ to query SpeechRecognizer & TTS services -->
+    <!-- Required on Android 11+ to query SpeechRecognizer, TTS, and Phone services -->
     <queries>
         <intent>
             <action android:name="android.speech.RecognitionService" />
@@ -45,6 +47,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Android Telecom ConnectionService for system Phone app AI calls -->
+        <service
+            android:name=".voice.JarvisConnectionService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

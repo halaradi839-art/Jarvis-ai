@@ -54,6 +54,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ui.screens.CallOverlay
@@ -124,6 +125,11 @@ fun JarvisApp(viewModel: JarvisViewModel) {
         val msg = uiState.snackMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
         viewModel.consumeSnackMessage()
+    }
+
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshPhoneAccountStatus()
+        onPauseOrDispose {}
     }
 
     // Back handler for secondary tabs
@@ -286,9 +292,12 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                                     )
 
                                     JarvisTab.CALLS -> CallsScreen(
+                                        activePersona = settings.aiPersona,
+                                        isPhoneAccountEnabled = uiState.isPhoneAccountEnabled,
                                         scheduledCallback = uiState.scheduledCallback,
                                         savedPhoneNumber = settings.phoneNumber,
                                         callLogs = callLogs,
+                                        onSelectPersona = { viewModel.selectPersona(it) },
                                         onCallNow = { topic ->
                                             requestNotifIfNeeded()
                                             viewModel.triggerIncomingCallNow(topic)
@@ -298,6 +307,8 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                                             viewModel.scheduleCallback(secs, topic)
                                         },
                                         onCancelCallback = { viewModel.cancelScheduledCallback() },
+                                        onOpenPhoneAccountSettings = { viewModel.openPhoneAccountSettings() },
+                                        onPreviewVoice = { viewModel.previewPersonaVoice(settings.aiPersona) },
                                         onOpenSystemDialer = { viewModel.openSystemDialer(it) },
                                         onOpenSettings = { viewModel.openSettings(true) }
                                     )
@@ -320,6 +331,7 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                     onUpdatePhoneNumber = viewModel::updatePhoneNumber,
                     onUpdateHudTheme = viewModel::updateHudTheme,
                     onSelectPersona = { viewModel.selectPersona(it) },
+                    onPreviewVoice = { viewModel.previewPersonaVoice(it) },
                     onUpdateTtsRate = viewModel::updateTtsRate,
                     onUpdateTtsPitch = viewModel::updateTtsPitch,
                     onUpdateAutoSpeak = viewModel::updateAutoSpeak,

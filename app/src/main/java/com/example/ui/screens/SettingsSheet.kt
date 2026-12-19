@@ -69,6 +69,7 @@ fun SettingsScreen(
     onUpdatePhoneNumber: (String) -> Unit,
     onUpdateHudTheme: (HudTheme) -> Unit,
     onSelectPersona: (AiPersona) -> Unit,
+    onPreviewVoice: (AiPersona) -> Unit,
     onUpdateTtsRate: (Float) -> Unit,
     onUpdateTtsPitch: (Float) -> Unit,
     onUpdateAutoSpeak: (Boolean) -> Unit,
@@ -186,13 +187,22 @@ fun SettingsScreen(
                                             color = TextSecondary,
                                             maxLines = 1
                                         )
+                                        Text(
+                                            text = persona.callerNumber,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextMuted,
+                                            maxLines = 1
+                                        )
                                     }
-                                    if (selected) {
+                                    IconButton(
+                                        onClick = { onPreviewVoice(persona) },
+                                        modifier = Modifier.testTag("preview_persona_${persona.name.lowercase()}")
+                                    ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Check,
-                                            contentDescription = null,
-                                            tint = persona.defaultTheme.primary,
-                                            modifier = Modifier.size(16.dp)
+                                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                                            contentDescription = "Preview ${persona.displayName} voice",
+                                            tint = if (selected) persona.defaultTheme.primaryGlow else TextSecondary,
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }

@@ -135,7 +135,11 @@ class CallAlertHelper(private val context: Context) {
         }
     }
 
-    fun postIncomingCallNotification(topic: String) {
+    fun postIncomingCallNotification(
+        callerName: String,
+        callerNumber: String,
+        topic: String
+    ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
@@ -166,10 +170,11 @@ class CallAlertHelper(private val context: Context) {
         )
         val notification = NotificationCompat.Builder(context, CALL_NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(context.getString(R.string.notif_call_title))
-            .setContentText(topic)
+            .setContentTitle("$callerName · $callerNumber")
+            .setContentText("Incoming call: $topic")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setOngoing(true)
             .setAutoCancel(true)
             .setContentIntent(openPending)
             .addAction(

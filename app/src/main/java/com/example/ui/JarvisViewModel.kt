@@ -15,6 +15,9 @@ import com.example.data.UserSettings
 import com.example.ui.components.JarvisVisualState
 import com.example.ui.theme.HudTheme
 import com.example.voice.CallAlertHelper
+import com.example.voice.TelecomCallBridge
+import com.example.voice.TelecomCallEvent
+import com.example.voice.TelecomCallManager
 import com.example.voice.VoiceEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -42,7 +45,10 @@ data class CallState(
     val isSpeakerEnabled: Boolean = true,
     val liveCaption: String = "",
     val direction: String = "INCOMING_AI",
-    val callerName: String = AiPersona.JARVIS.displayName
+    val callerName: String = AiPersona.JARVIS.displayName,
+    val callerNumber: String = AiPersona.JARVIS.callerNumber,
+    val callerPersona: AiPersona = AiPersona.JARVIS,
+    val viaNativePhoneApp: Boolean = false
 )
 
 data class ScheduledCallback(
@@ -62,7 +68,8 @@ data class JarvisUiState(
     val callState: CallState = CallState(),
     val scheduledCallback: ScheduledCallback? = null,
     val pendingMicAction: Boolean = false,
-    val snackMessage: String? = null
+    val snackMessage: String? = null,
+    val isPhoneAccountEnabled: Boolean = false
 )
 
 class JarvisViewModel(application: Application) : AndroidViewModel(application) {
@@ -74,6 +81,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val aiRepository = JarvisAiRepository()
     private val voiceEngine = VoiceEngine(application)
     private val callAlertHelper = CallAlertHelper(application)
+    private val telecomCallManager = TelecomCallManager(application)
 
     private var activeAiJob: Job? = null
     private var callbackTimerJob: Job? = null
@@ -107,13 +115,24 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     val uiState: StateFlow<JarvisUiState> = _uiState.asStateFlow()
 
     init {
+        refreshPhoneAccountStatus()
         viewModelScope.launch {
             settings.collect { s ->
                 voiceEngine.updateVoiceTuning(
                     rate = s.ttsRate,
                     pitch = s.ttsPitch,
-                    preferUk = s.aiPersona.preferUkVoice
+                    persona = s.aiPersona
                 )
+            }
+        }
+        viewModelScope.launch {
+            TelecomCallBridge.events.collect { event ->
+                when (event) {
+                    is TelecomCallEvent.Answered -> acceptIncomingCall(fromTelecom = true)
+                    is TelecomCallEvent.Rejected -> declineIncomingCall(fromTelecom = true)
+                    is TelecomCallEvent.Disconnected -> endActiveCall(fromTelecom = true)
+                    is TelecomCallEvent.Failed -> handleTelecomCallFallback()
+                }
             }
         }
         viewModelScope.launch {
@@ -124,6 +143,35 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             isSpeaking.collect { speaking ->
                 refreshVisualState(speakingOverride = speaking)
+            }
+        }
+    }
+
+    fun refreshPhoneAccountStatus() {
+        val enabled = telecomCallManager.isPhoneAppAccountEnabled()
+        _uiState.update { it.copy(isPhoneAccountEnabled = enabled) }
+    }
+
+    private fun handleTelecomCallFallback() {
+        val current = _uiState.value.callState
+        if (current.phase == CallPhase.RINGING && current.viaNativePhoneApp) {
+            _uiState.update {
+                it.copy(
+                    callState = current.copy(
+                        viaNativePhoneApp = false,
+                        liveCaption = "Incoming voice call from ${current.callerNumber}…"
+                    )
+                )
+            }
+            callAlertHelper.startRinging(settings.value.hapticsEnabled)
+        }
+    }
+
+    fun openPhoneAccountSettings() {
+        val opened = telecomCallManager.openCallingAccountSettings()
+        if (!opened) {
+            _uiState.update {
+                it.copy(snackMessage = "Open Phone app > Settings > Calling accounts to enable Jarvis AI Network.")
             }
         }
     }
@@ -330,14 +378,16 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private suspend fun persistAndSpeakJarvisReply(
         text: String,
         fromCall: Boolean,
-        continueCallLoop: Boolean
+        continueCallLoop: Boolean,
+        flush: Boolean = true
     ) {
+        val persona = if (fromCall) _uiState.value.callState.callerPersona else settings.value.aiPersona
         messageDao.insert(
             MessageEntity(
                 role = "jarvis",
                 text = text,
                 isFromCall = fromCall,
-                personaName = settings.value.aiPersona.displayName
+                personaName = persona.displayName
             )
         )
         _uiState.update {
@@ -354,7 +404,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             settings.value.autoSpeak
         }
         if (shouldSpeak) {
-            voiceEngine.speak(text) {
+            voiceEngine.speak(text, flush = flush) {
                 if (continueCallLoop &&
                     _uiState.value.callState.phase == CallPhase.ACTIVE &&
                     !_uiState.value.callState.isMuted
@@ -465,8 +515,18 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun launchRingingState(topic: String, direction: String) {
+        val persona = settings.value.aiPersona
         voiceEngine.stopListening()
         voiceEngine.stopSpeaking(invokeCallback = false)
+        voiceEngine.updateVoiceTuning(
+            rate = settings.value.ttsRate,
+            pitch = settings.value.ttsPitch,
+            persona = persona
+        )
+
+        // Dispatch through Android Telecom framework (opens native Phone app when enabled!)
+        val handedToNativePhone = telecomCallManager.placeIncomingTelecomCall(persona, topic)
+
         _uiState.update {
             it.copy(
                 callState = CallState(
@@ -475,29 +535,53 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     durationSeconds = 0,
                     isMuted = false,
                     isSpeakerEnabled = true,
-                    liveCaption = "Incoming secure voice link…",
+                    liveCaption = if (handedToNativePhone) {
+                        "Ringing in your Phone app (${persona.callerNumber})…"
+                    } else {
+                        "Incoming voice call from ${persona.callerNumber}…"
+                    },
                     direction = direction,
-                    callerName = settings.value.aiPersona.displayName
+                    callerName = persona.displayName,
+                    callerNumber = persona.callerNumber,
+                    callerPersona = persona,
+                    viaNativePhoneApp = handedToNativePhone
                 )
             )
         }
         refreshVisualState()
-        callAlertHelper.startRinging(settings.value.hapticsEnabled)
-        callAlertHelper.postIncomingCallNotification(topic)
+        if (!handedToNativePhone) {
+            callAlertHelper.startRinging(settings.value.hapticsEnabled)
+        }
+        callAlertHelper.postIncomingCallNotification(
+            callerName = persona.displayName,
+            callerNumber = persona.callerNumber,
+            topic = topic
+        )
     }
 
-    fun acceptIncomingCall() {
+    fun acceptIncomingCall(fromTelecom: Boolean = false) {
         val currentCall = _uiState.value.callState
         if (currentCall.phase == CallPhase.ACTIVE) return
+        val persona = currentCall.callerPersona
+
         callAlertHelper.stopRinging()
         callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+        if (!fromTelecom) {
+            TelecomCallBridge.markActive()
+        }
+        voiceEngine.setCallAudioMode(inCall = true)
+        voiceEngine.updateVoiceTuning(
+            rate = persona.defaultRate,
+            pitch = persona.defaultPitch,
+            persona = persona
+        )
 
         _uiState.update {
             it.copy(
                 callState = currentCall.copy(
                     phase = CallPhase.ACTIVE,
                     durationSeconds = 0,
-                    liveCaption = "Establishing encrypted voice channel…"
+                    liveCaption = persona.callOpeningLine
                 )
             )
         }
@@ -513,55 +597,79 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
-        // Generate real live Gemini spoken opening greeting for the call!
+        val hasCustomTopic = currentCall.topic.isNotBlank() && currentCall.topic != "Priority Voice Briefing"
+
+        // Immediately speak this AI's distinct opening voice line so EVERY AI always has a voice on answer!
+        voiceEngine.speak(persona.callOpeningLine, flush = true) {
+            if (!hasCustomTopic &&
+                _uiState.value.callState.phase == CallPhase.ACTIVE &&
+                settings.value.handsFreeCallLoop &&
+                !_uiState.value.callState.isMuted
+            ) {
+                startVoiceCapture(isDuringCall = true)
+            }
+        }
+
+        // Queue a dynamic Gemini briefing follow-up right after the opening line when a custom topic is entered
         activeAiJob?.cancel()
         activeAiJob = viewModelScope.launch {
-            _uiState.update { it.copy(isProcessing = true) }
-            refreshVisualState()
-            try {
-                val greeting = aiRepository.generateCallGreeting(
-                    userName = settings.value.userName,
-                    persona = settings.value.aiPersona,
-                    topic = currentCall.topic,
-                    onChunk = { partial ->
-                        _uiState.update { s ->
-                            s.copy(callState = s.callState.copy(liveCaption = partial))
-                        }
-                    }
-                )
-                if (greeting.isNotBlank()) {
-                    persistAndSpeakJarvisReply(
-                        text = greeting,
-                        fromCall = true,
-                        continueCallLoop = settings.value.handsFreeCallLoop
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.e(TAG, "Call greeting generation failed", e)
-                handleAiError(
-                    e.localizedMessage ?: "Voice briefing unavailable. Check neural link.",
-                    fromCall = true
-                )
-            } finally {
-                _uiState.update { it.copy(isProcessing = false) }
+            if (hasCustomTopic) {
+                _uiState.update { it.copy(isProcessing = true) }
                 refreshVisualState()
+                try {
+                    val greeting = aiRepository.generateCallGreeting(
+                        userName = settings.value.userName,
+                        persona = persona,
+                        topic = currentCall.topic,
+                        onChunk = { partial ->
+                            _uiState.update { s ->
+                                s.copy(callState = s.callState.copy(liveCaption = partial))
+                            }
+                        }
+                    )
+                    if (greeting.isNotBlank() && _uiState.value.callState.phase == CallPhase.ACTIVE) {
+                        persistAndSpeakJarvisReply(
+                            text = greeting,
+                            fromCall = true,
+                            continueCallLoop = settings.value.handsFreeCallLoop,
+                            flush = false
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Optional Gemini call briefing unavailable: ${e.message}")
+                    _uiState.update {
+                        it.copy(
+                            callState = it.callState.copy(
+                                liveCaption = "${persona.callOpeningLine} (Live briefing offline)"
+                            )
+                        )
+                    }
+                } finally {
+                    _uiState.update { it.copy(isProcessing = false) }
+                    refreshVisualState()
+                }
             }
         }
     }
 
-    fun declineIncomingCall() {
+    fun declineIncomingCall(fromTelecom: Boolean = false) {
         val prev = _uiState.value.callState
         callAlertHelper.stopRinging()
         callDurationJob?.cancel()
         activeAiJob?.cancel()
+        voiceEngine.stopSpeaking(invokeCallback = false)
+        voiceEngine.setCallAudioMode(inCall = false)
+        if (!fromTelecom) {
+            TelecomCallBridge.hangUp(android.telecom.DisconnectCause.REJECTED)
+        }
         _uiState.update { it.copy(callState = CallState()) }
         refreshVisualState()
         viewModelScope.launch {
             callLogDao.insert(
                 CallLogEntity(
-                    topic = prev.topic,
+                    topic = "${prev.callerName}: ${prev.topic}",
                     direction = prev.direction,
                     status = "DECLINED",
                     durationSeconds = 0
@@ -570,26 +678,30 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun endActiveCall() {
+    fun endActiveCall(fromTelecom: Boolean = false) {
         val prev = _uiState.value.callState
         callAlertHelper.stopRinging()
         callDurationJob?.cancel()
         activeAiJob?.cancel()
         voiceEngine.stopListening()
         voiceEngine.stopSpeaking(invokeCallback = false)
+        voiceEngine.setCallAudioMode(inCall = false)
+        if (!fromTelecom) {
+            TelecomCallBridge.hangUp(android.telecom.DisconnectCause.LOCAL)
+        }
         _uiState.update {
             it.copy(
                 callState = CallState(),
                 isProcessing = false,
                 streamingText = "",
-                snackMessage = "Call ended (${prev.durationSeconds}s)"
+                snackMessage = "Call with ${prev.callerName} ended (${prev.durationSeconds}s)"
             )
         }
         refreshVisualState()
         viewModelScope.launch {
             callLogDao.insert(
                 CallLogEntity(
-                    topic = prev.topic,
+                    topic = "${prev.callerName}: ${prev.topic}",
                     direction = prev.direction,
                     status = "COMPLETED",
                     durationSeconds = prev.durationSeconds
@@ -699,13 +811,13 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             voiceEngine.updateVoiceTuning(
                 rate = persona.defaultRate,
                 pitch = persona.defaultPitch,
-                preferUk = persona.preferUkVoice
+                persona = persona
             )
             _uiState.update {
                 it.copy(
                     latestReply = persona.standbyGreeting,
                     errorBanner = null,
-                    snackMessage = "${persona.displayName} online"
+                    snackMessage = "${persona.displayName} online (${persona.callerNumber})"
                 )
             }
             if (speakGreeting && settings.value.autoSpeak) {
@@ -714,11 +826,14 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun previewPersonaVoice(persona: AiPersona) {
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+        voiceEngine.speakAsPersona(persona, persona.callOpeningLine)
+    }
+
     fun testVoice() {
         val persona = settings.value.aiPersona
-        voiceEngine.speak(
-            "${persona.displayName} online. ${persona.standbyGreeting}"
-        )
+        voiceEngine.speakAsPersona(persona, persona.callOpeningLine)
     }
 
     private fun formatHumanDelay(seconds: Int): String {

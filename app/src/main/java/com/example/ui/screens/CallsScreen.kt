@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
@@ -39,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,7 +56,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.AiPersona
 import com.example.data.CallLogEntity
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.SimCard
 import com.example.ui.ScheduledCallback
 import com.example.ui.components.HudGlassCard
 import com.example.ui.components.formatDuration
@@ -80,12 +86,17 @@ private val CALLBACK_DELAYS = listOf(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CallsScreen(
+    activePersona: AiPersona,
+    isPhoneAccountEnabled: Boolean,
     scheduledCallback: ScheduledCallback?,
     savedPhoneNumber: String,
     callLogs: List<CallLogEntity>,
+    onSelectPersona: (AiPersona) -> Unit,
     onCallNow: (topic: String) -> Unit,
     onScheduleCall: (delaySeconds: Int, topic: String) -> Unit,
     onCancelCallback: () -> Unit,
+    onOpenPhoneAccountSettings: () -> Unit,
+    onPreviewVoice: () -> Unit,
     onOpenSystemDialer: (phoneNumber: String) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -117,7 +128,7 @@ fun CallsScreen(
                         color = hudColors.primaryGlow
                     )
                     Text(
-                        text = "INCOMING AI VOICE LINE",
+                        text = "${activePersona.displayName} · ${activePersona.callerNumber}",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
@@ -132,6 +143,46 @@ fun CallsScreen(
                         tint = TextSecondary,
                         modifier = Modifier.size(22.dp)
                     )
+                }
+            }
+        }
+
+        // 1-Tap AI Caller Switcher Strip
+        item(key = "persona_picker") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AiPersona.entries.forEach { persona ->
+                    val isSelected = persona == activePersona
+                    Surface(
+                        onClick = { onSelectPersona(persona) },
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (isSelected) persona.defaultTheme.primary.copy(alpha = 0.22f)
+                        else hudColors.glassSurface,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) persona.defaultTheme.primary
+                            else hudColors.hairlineBorder
+                        ),
+                        modifier = Modifier.testTag("calls_persona_chip_${persona.name.lowercase()}")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = persona.shortName.uppercase(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (isSelected) persona.defaultTheme.primaryGlow else TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -218,14 +269,14 @@ fun CallsScreen(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "HAVE JARVIS CALL YOU",
+                        text = "HAVE ${activePersona.shortName.uppercase()} CALL YOU",
                         style = MaterialTheme.typography.labelLarge,
                         color = hudColors.primaryGlow
                     )
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Trigger a live voice call with ringtone, vibration, holographic caller screen, and two-way Gemini conversation.",
+                    text = "Calls from ${activePersona.callerNumber} with ${activePersona.shortName}'s voice and live two-way conversation.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
@@ -254,28 +305,111 @@ fun CallsScreen(
                         .testTag("call_topic_input")
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                Button(
-                    onClick = { onCallNow(topicInput) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = hudColors.primary,
-                        contentColor = VoidBlack
-                    ),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(vertical = 14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("call_now_button")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.Call,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "CALL ME NOW",
-                        style = MaterialTheme.typography.labelLarge
-                    )
+                    Button(
+                        onClick = { onCallNow(topicInput) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = hudColors.primary,
+                            contentColor = VoidBlack
+                        ),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(vertical = 14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("call_now_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Call,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "CALL ME NOW",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onPreviewVoice,
+                        border = BorderStroke(1.dp, hudColors.primary.copy(alpha = 0.6f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = hudColors.primaryGlow),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                        modifier = Modifier.testTag("preview_active_voice_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = "Preview AI voice",
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                // Native Android Phone App Calling Account Card
+                HudGlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = if (isPhoneAccountEnabled) SignalEmerald.copy(alpha = 0.6f)
+                    else hudColors.secondary.copy(alpha = 0.55f),
+                    backgroundColor = if (isPhoneAccountEnabled) SignalEmerald.copy(alpha = 0.1f)
+                    else hudColors.secondary.copy(alpha = 0.08f),
+                    contentPadding = PaddingValues(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.SimCard,
+                                contentDescription = null,
+                                tint = if (isPhoneAccountEnabled) SignalEmerald else hudColors.secondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Column {
+                                Text(
+                                    text = if (isPhoneAccountEnabled) "PHONE APP CALLING: ON" else "RING IN PHONE APP",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isPhoneAccountEnabled) SignalEmerald else hudColors.secondary
+                                )
+                                Text(
+                                    text = if (isPhoneAccountEnabled) {
+                                        "Calls route through your system Phone screen."
+                                    } else {
+                                        "Enable 'Jarvis AI Network' in Calling Accounts."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = TextSecondary,
+                                    maxLines = 2
+                                )
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onOpenPhoneAccountSettings,
+                            border = BorderStroke(
+                                1.dp,
+                                (if (isPhoneAccountEnabled) SignalEmerald else hudColors.secondary).copy(alpha = 0.65f)
+                            ),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = if (isPhoneAccountEnabled) SignalEmerald else hudColors.secondary
+                            ),
+                            shape = RoundedCornerShape(999.dp),
+                            modifier = Modifier.testTag("enable_phone_account_button")
+                        ) {
+                            Text(
+                                text = if (isPhoneAccountEnabled) "Manage" else "Enable",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
