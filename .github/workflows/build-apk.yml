@@ -35,7 +35,6 @@ jobs:
             SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -maxdepth 3 -type f -name sdkmanager 2>/dev/null | sort -V | tail -n 1 || true)"
           fi
           if [ -z "$SDKMANAGER" ]; then
-            echo "Downloading Android command-line tools..."
             mkdir -p "$SDK_ROOT/cmdline-tools"
             curl -fsSL https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip -o /tmp/cmdline-tools.zip
             unzip -q /tmp/cmdline-tools.zip -d "$SDK_ROOT/cmdline-tools"
@@ -51,7 +50,6 @@ jobs:
           if [ -d "$SDK_ROOT/platforms/android-37.0" ] && [ ! -d "$SDK_ROOT/platforms/android-37" ]; then
             ln -s "$SDK_ROOT/platforms/android-37.0" "$SDK_ROOT/platforms/android-37"
           fi
-          ls -la "$SDK_ROOT/platforms" || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -80,7 +78,6 @@ jobs:
             chmod +x gradlew
             ./gradlew :app:assembleDebug --stacktrace
           else
-            echo "gradlew not present; running Gradle 9.3.1 directly"
             gradle :app:assembleDebug --stacktrace
           fi
 
