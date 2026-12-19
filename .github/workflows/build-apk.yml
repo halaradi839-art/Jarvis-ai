@@ -55,6 +55,8 @@ jobs:
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
 
       - name: Prepare debug keystore
         run: |
@@ -72,11 +74,15 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Make gradlew executable
-        run: chmod +x gradlew
-
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: |
+          if [ -f gradlew ] && [ -f gradle/wrapper/gradle-wrapper.jar ]; then
+            chmod +x gradlew
+            ./gradlew :app:assembleDebug --stacktrace
+          else
+            echo "gradlew not present; running Gradle 9.3.1 directly"
+            gradle :app:assembleDebug --stacktrace
+          fi
 
       - name: Prepare APK file
         run: cp app/build/outputs/apk/debug/app-debug.apk Jarvis-AI.apk
