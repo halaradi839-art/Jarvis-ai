@@ -74,16 +74,17 @@ import java.util.Date
 import java.util.Locale
 
 private val QUICK_PROMPTS = listOf(
+    "Switch to Edith",
+    "Activate Dum-E",
     "Call me in 10 seconds",
-    "Give me a focus plan",
-    "Switch to gold mode",
-    "Tell me a clever tech joke",
-    "Summarize AI trends today"
+    "Switch to Friday",
+    "Tell me a clever tech joke"
 )
 
 @Composable
 fun CommsScreen(
     messages: List<MessageEntity>,
+    activePersonaName: String,
     streamingText: String,
     isListening: Boolean,
     isProcessing: Boolean,
@@ -233,7 +234,8 @@ fun CommsScreen(
                             message = MessageEntity(
                                 id = -1L,
                                 role = "jarvis",
-                                text = streamingText.ifBlank { "Analyzing directive…" }
+                                text = streamingText.ifBlank { "Analyzing directive…" },
+                                personaName = activePersonaName
                             ),
                             onReplay = {},
                             onCopy = {},
@@ -376,7 +378,7 @@ private fun MessageBubble(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = if (isUser) "YOU" else "J.A.R.V.I.S.",
+                    text = if (isUser) "YOU" else message.personaName,
                     style = MaterialTheme.typography.labelSmall,
                     color = when {
                         message.isError -> SignalCrimson

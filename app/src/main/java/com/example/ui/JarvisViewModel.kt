@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AiPersona
 import com.example.data.CallLogEntity
 import com.example.data.JarvisAiRepository
 import com.example.data.JarvisDatabase
@@ -40,7 +41,8 @@ data class CallState(
     val isMuted: Boolean = false,
     val isSpeakerEnabled: Boolean = true,
     val liveCaption: String = "",
-    val direction: String = "INCOMING_AI"
+    val direction: String = "INCOMING_AI",
+    val callerName: String = AiPersona.JARVIS.displayName
 )
 
 data class ScheduledCallback(
@@ -107,7 +109,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     init {
         viewModelScope.launch {
             settings.collect { s ->
-                voiceEngine.updateVoiceTuning(s.ttsRate, s.ttsPitch)
+                voiceEngine.updateVoiceTuning(
+                    rate = s.ttsRate,
+                    pitch = s.ttsPitch,
+                    preferUk = s.aiPersona.preferUkVoice
+                )
             }
         }
         viewModelScope.launch {
@@ -244,6 +250,10 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     persistAndSpeakJarvisReply(ack, fromCall = fromCall, continueCallLoop = fromCall)
                     return@launch
                 }
+                is LocalCommand.SwitchPersona -> {
+                    selectPersona(localCmd.persona, speakGreeting = true)
+                    return@launch
+                }
                 is LocalCommand.DialNumber -> {
                     val opened = callAlertHelper.openSystemDialer(localCmd.number)
                     if (opened) {
@@ -279,6 +289,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     val historySnapshot = messages.value.dropLast(1)
                     val fullText = aiRepository.sendMessageStream(
                         userName = settings.value.userName,
+                        persona = settings.value.aiPersona,
                         history = historySnapshot,
                         prompt = prompt,
                         onChunk = { accumulated ->
@@ -322,7 +333,12 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         continueCallLoop: Boolean
     ) {
         messageDao.insert(
-            MessageEntity(role = "jarvis", text = text, isFromCall = fromCall)
+            MessageEntity(
+                role = "jarvis",
+                text = text,
+                isFromCall = fromCall,
+                personaName = settings.value.aiPersona.displayName
+            )
         )
         _uiState.update {
             it.copy(
@@ -357,7 +373,13 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     private suspend fun handleAiError(message: String, fromCall: Boolean) {
         messageDao.insert(
-            MessageEntity(role = "jarvis", text = message, isFromCall = fromCall, isError = true)
+            MessageEntity(
+                role = "jarvis",
+                text = message,
+                isFromCall = fromCall,
+                isError = true,
+                personaName = settings.value.aiPersona.displayName
+            )
         )
         _uiState.update {
             it.copy(
@@ -454,7 +476,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     isMuted = false,
                     isSpeakerEnabled = true,
                     liveCaption = "Incoming secure voice link…",
-                    direction = direction
+                    direction = direction,
+                    callerName = settings.value.aiPersona.displayName
                 )
             )
         }
@@ -498,6 +521,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             try {
                 val greeting = aiRepository.generateCallGreeting(
                     userName = settings.value.userName,
+                    persona = settings.value.aiPersona,
                     topic = currentCall.topic,
                     onChunk = { partial ->
                         _uiState.update { s ->
@@ -668,9 +692,32 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { preferences.updateHaptics(enabled) }
     }
 
+    fun selectPersona(persona: AiPersona, speakGreeting: Boolean = true) {
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+        viewModelScope.launch {
+            preferences.selectPersona(persona)
+            voiceEngine.updateVoiceTuning(
+                rate = persona.defaultRate,
+                pitch = persona.defaultPitch,
+                preferUk = persona.preferUkVoice
+            )
+            _uiState.update {
+                it.copy(
+                    latestReply = persona.standbyGreeting,
+                    errorBanner = null,
+                    snackMessage = "${persona.displayName} online"
+                )
+            }
+            if (speakGreeting && settings.value.autoSpeak) {
+                voiceEngine.speak(persona.standbyGreeting)
+            }
+        }
+    }
+
     fun testVoice() {
+        val persona = settings.value.aiPersona
         voiceEngine.speak(
-            "All systems operational, ${settings.value.userName}. Voice calibration complete."
+            "${persona.displayName} online. ${persona.standbyGreeting}"
         )
     }
 

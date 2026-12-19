@@ -247,6 +247,7 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                                 when (tab) {
                                     JarvisTab.CORE -> CoreScreen(
                                         uiState = uiState,
+                                        activePersona = settings.aiPersona,
                                         userName = settings.userName,
                                         isListening = isListening,
                                         isSpeaking = isSpeaking,
@@ -254,6 +255,7 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                                         audioLevel = audioLevel,
                                         spectrum = spectrum,
                                         onCoreTap = { ensureMicAndToggle() },
+                                        onSelectPersona = { viewModel.selectPersona(it) },
                                         onSendCommand = { cmd ->
                                             requestNotifIfNeeded()
                                             viewModel.submitPrompt(cmd)
@@ -270,6 +272,7 @@ fun JarvisApp(viewModel: JarvisViewModel) {
 
                                     JarvisTab.COMMS -> CommsScreen(
                                         messages = messages,
+                                        activePersonaName = settings.aiPersona.displayName,
                                         streamingText = uiState.streamingText,
                                         isListening = isListening,
                                         isProcessing = uiState.isProcessing,
@@ -316,6 +319,7 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                     onUpdateUserName = viewModel::updateUserName,
                     onUpdatePhoneNumber = viewModel::updatePhoneNumber,
                     onUpdateHudTheme = viewModel::updateHudTheme,
+                    onSelectPersona = { viewModel.selectPersona(it) },
                     onUpdateTtsRate = viewModel::updateTtsRate,
                     onUpdateTtsPitch = viewModel::updateTtsPitch,
                     onUpdateAutoSpeak = viewModel::updateAutoSpeak,

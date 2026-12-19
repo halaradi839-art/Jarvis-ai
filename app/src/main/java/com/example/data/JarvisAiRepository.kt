@@ -42,20 +42,21 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
 sealed interface LocalCommand {
     data class ScheduleCallback(val delaySeconds: Int, val topic: String) : LocalCommand
     data class SwitchTheme(val theme: HudTheme) : LocalCommand
+    data class SwitchPersona(val persona: AiPersona) : LocalCommand
     data class DialNumber(val number: String) : LocalCommand
     data object ClearLog : LocalCommand
 }
 
 class JarvisAiRepository {
 
-    private var cachedUserName: String? = null
+    private var cachedCacheKey: String? = null
     private var primaryModelInstance: GenerativeModel? = null
     private var fallbackModelInstance: GenerativeModel? = null
 
-    private fun systemInstructionFor(userName: String): Content = content {
+    private fun systemInstructionFor(userName: String, persona: AiPersona): Content = content {
         text(
             """
-            You are J.A.R.V.I.S., an ultra-sharp, calm, composed, subtly witty personal AI assistant inside a sleek holographic Android HUD.
+            ${persona.personalityPrompt}
             Address the user naturally as "$userName" occasionally (never excessively).
             Keep responses concise, articulate, and voice-ready: typically 1 to 3 crisp sentences unless the user asks for an in-depth breakdown.
             Never use markdown asterisks, hashtags, bullet symbols, or emojis because your responses are read aloud by a speech synthesizer.
@@ -67,10 +68,11 @@ class JarvisAiRepository {
     private fun createModel(
         modelName: String,
         level: ThinkingLevel,
-        userName: String
+        userName: String,
+        persona: AiPersona
     ): GenerativeModel = Firebase.ai.generativeModel(
         modelName = modelName,
-        systemInstruction = systemInstructionFor(userName),
+        systemInstruction = systemInstructionFor(userName, persona),
         generationConfig = generationConfig {
             thinkingConfig = thinkingConfig {
                 thinkingLevel = level
@@ -78,12 +80,13 @@ class JarvisAiRepository {
         }
     )
 
-    private fun getModels(userName: String): Pair<GenerativeModel, GenerativeModel> {
+    private fun getModels(userName: String, persona: AiPersona): Pair<GenerativeModel, GenerativeModel> {
         val normalized = userName.ifBlank { "Commander" }
-        if (cachedUserName != normalized || primaryModelInstance == null || fallbackModelInstance == null) {
-            cachedUserName = normalized
-            primaryModelInstance = createModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, normalized)
-            fallbackModelInstance = createModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, normalized)
+        val key = "${persona.name}|$normalized"
+        if (cachedCacheKey != key || primaryModelInstance == null || fallbackModelInstance == null) {
+            cachedCacheKey = key
+            primaryModelInstance = createModel(PRIMARY_MODEL_NAME, ThinkingLevel.LOW, normalized, persona)
+            fallbackModelInstance = createModel(FALLBACK_MODEL_NAME, ThinkingLevel.MINIMAL, normalized, persona)
         }
         return primaryModelInstance!! to fallbackModelInstance!!
     }
@@ -105,9 +108,10 @@ class JarvisAiRepository {
 
     private suspend fun <T> runWithFallback(
         userName: String,
+        persona: AiPersona,
         block: suspend (GenerativeModel) -> T
     ): T {
-        val (primary, fallback) = getModels(userName)
+        val (primary, fallback) = getModels(userName, persona)
         try {
             return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
         } catch (e: TimeoutCancellationException) {
@@ -126,6 +130,7 @@ class JarvisAiRepository {
 
     suspend fun sendMessageStream(
         userName: String,
+        persona: AiPersona,
         history: List<MessageEntity>,
         prompt: String,
         onChunk: (accumulated: String) -> Unit
@@ -138,7 +143,7 @@ class JarvisAiRepository {
                 content(role) { text(msg.text) }
             }
 
-        return runWithFallback(userName) { model ->
+        return runWithFallback(userName, persona) { model ->
             val chat = model.startChat(history = sdkHistory)
             val accumulated = StringBuilder()
             chat.sendMessageStream(prompt).collect { chunk ->
@@ -154,15 +159,16 @@ class JarvisAiRepository {
 
     suspend fun generateCallGreeting(
         userName: String,
+        persona: AiPersona,
         topic: String,
         onChunk: (accumulated: String) -> Unit
     ): String {
         val directive = if (topic.isBlank()) {
-            "You just placed an incoming priority voice call to $userName and they just answered. Greet them warmly and crisply in 1 to 2 short spoken sentences and ask how you can assist."
+            "You just placed an incoming priority voice call to $userName and they just answered. Greet them in character as ${persona.displayName} in 1 to 2 short spoken sentences and ask how you can assist."
         } else {
-            "You just placed an incoming voice call to $userName about: \"$topic\". They just answered. Deliver a crisp, helpful 2-sentence opening briefing and ask if they'd like to discuss it further."
+            "You just placed an incoming voice call to $userName about: \"$topic\". They just answered. Deliver a crisp, in-character 2-sentence opening briefing as ${persona.displayName} and ask if they'd like to discuss it further."
         }
-        return runWithFallback(userName) { model ->
+        return runWithFallback(userName, persona) { model ->
             val accumulated = StringBuilder()
             model.generateContentStream(directive).collect { chunk ->
                 val delta = chunk.text
@@ -176,8 +182,8 @@ class JarvisAiRepository {
     }
 
     /**
-     * Parses direct natural-language device intents so saying "call me in 15 seconds"
-     * or "switch to gold mode" triggers real Android actions immediately.
+     * Parses direct natural-language device intents so saying "switch to Edith",
+     * "call me in 15 seconds", or "gold mode" triggers real app actions immediately.
      */
     fun detectLocalCommand(input: String, savedPhone: String): LocalCommand? {
         val lower = input.lowercase().trim()
@@ -185,6 +191,18 @@ class JarvisAiRepository {
         // Clear transcript command
         if (lower in listOf("clear log", "clear history", "clear transcript", "clear chat")) {
             return LocalCommand.ClearLog
+        }
+
+        // Persona switching commands (e.g., "switch to Edith", "activate Dum-E", "hey Friday")
+        val switchVerb = listOf(
+            "switch to", "activate", "load", "enable", "change to", "use", "bring up", "talk to", "wake up"
+        ).any { it in lower }
+        if (switchVerb) {
+            for (persona in AiPersona.entries) {
+                if (persona.aliases.any { alias -> Regex("\\b${Regex.escape(alias)}\\b").containsMatchIn(lower) }) {
+                    return LocalCommand.SwitchPersona(persona)
+                }
+            }
         }
 
         // Theme switching commands

@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.AiPersona
 import com.example.ui.JarvisUiState
 import com.example.ui.components.HoloWaveformBar
 import com.example.ui.components.HolographicCore
@@ -80,6 +82,7 @@ import com.example.ui.theme.VoidBlack
 @Composable
 fun CoreScreen(
     uiState: JarvisUiState,
+    activePersona: AiPersona,
     userName: String,
     isListening: Boolean,
     isSpeaking: Boolean,
@@ -87,6 +90,7 @@ fun CoreScreen(
     audioLevel: Float,
     spectrum: List<Float>,
     onCoreTap: () -> Unit,
+    onSelectPersona: (AiPersona) -> Unit,
     onSendCommand: (String) -> Unit,
     onCallMeNow: () -> Unit,
     onCancelCallback: () -> Unit,
@@ -127,13 +131,14 @@ fun CoreScreen(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "J.A.R.V.I.S.",
+                    text = activePersona.displayName,
                     style = MaterialTheme.typography.titleLarge,
                     color = hudColors.primaryGlow,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "LINKED // ${userName.uppercase()}",
+                    text = "${activePersona.tagline.uppercase()} // ${userName.uppercase()}",
                     style = MaterialTheme.typography.labelSmall,
                     color = TextSecondary,
                     maxLines = 1,
@@ -158,6 +163,46 @@ fun CoreScreen(
                         tint = TextSecondary,
                         modifier = Modifier.size(22.dp)
                     )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        // 1-Tap AI Persona Switcher Strip
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 600.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AiPersona.entries.forEach { persona ->
+                val isSelected = persona == activePersona
+                Surface(
+                    onClick = { onSelectPersona(persona) },
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (isSelected) persona.defaultTheme.primary.copy(alpha = 0.22f)
+                    else hudColors.glassSurface,
+                    border = BorderStroke(
+                        width = if (isSelected) 1.5.dp else 1.dp,
+                        color = if (isSelected) persona.defaultTheme.primary
+                        else hudColors.hairlineBorder
+                    ),
+                    modifier = Modifier.testTag("persona_chip_${persona.name.lowercase()}")
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = persona.shortName.uppercase(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (isSelected) persona.defaultTheme.primaryGlow else TextSecondary,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
@@ -306,7 +351,7 @@ fun CoreScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = if (isError) "SYSTEM ALERT" else "JARVIS OUTPUT",
+                    text = if (isError) "SYSTEM ALERT" else "${activePersona.shortName.uppercase()} OUTPUT",
                     style = MaterialTheme.typography.labelSmall,
                     color = if (isError) SignalCrimson else hudColors.primary
                 )

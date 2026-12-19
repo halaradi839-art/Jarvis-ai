@@ -116,11 +116,19 @@ class VoiceEngine(private val context: Context) {
         }
     }
 
-    fun updateVoiceTuning(rate: Float, pitch: Float) {
+    fun updateVoiceTuning(rate: Float, pitch: Float, preferUk: Boolean = true) {
         currentSpeechRate = rate.coerceIn(0.7f, 1.4f)
         currentSpeechPitch = pitch.coerceIn(0.7f, 1.3f)
-        tts?.setSpeechRate(currentSpeechRate)
-        tts?.setPitch(currentSpeechPitch)
+        val engine = tts ?: return
+        if (ttsReady) {
+            val desired = if (preferUk) Locale.UK else Locale.US
+            val res = engine.setLanguage(desired)
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                engine.setLanguage(Locale.US)
+            }
+        }
+        engine.setSpeechRate(currentSpeechRate)
+        engine.setPitch(currentSpeechPitch)
     }
 
     fun isRecognitionAvailable(): Boolean = try {

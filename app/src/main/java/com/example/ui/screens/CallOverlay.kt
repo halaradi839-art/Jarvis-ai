@@ -134,7 +134,7 @@ fun CallOverlay(
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "J.A.R.V.I.S.",
+                    text = callState.callerName,
                     style = MaterialTheme.typography.displayLarge,
                     color = TextPrimary,
                     textAlign = TextAlign.Center

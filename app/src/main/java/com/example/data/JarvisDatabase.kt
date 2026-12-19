@@ -10,6 +10,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "messages")
@@ -19,7 +21,8 @@ data class MessageEntity(
     val text: String,
     val timestamp: Long = System.currentTimeMillis(),
     val isFromCall: Boolean = false,
-    val isError: Boolean = false
+    val isError: Boolean = false,
+    val personaName: String = AiPersona.JARVIS.displayName
 )
 
 @Entity(tableName = "call_logs")
@@ -56,9 +59,17 @@ interface CallLogDao {
     suspend fun clearAll()
 }
 
+private val MIGRATION_1_2 = object : Migration(1, 2) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "ALTER TABLE messages ADD COLUMN personaName TEXT NOT NULL DEFAULT 'J.A.R.V.I.S.'"
+        )
+    }
+}
+
 @Database(
     entities = [MessageEntity::class, CallLogEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class JarvisDatabase : RoomDatabase() {
@@ -75,7 +86,10 @@ abstract class JarvisDatabase : RoomDatabase() {
                     context.applicationContext,
                     JarvisDatabase::class.java,
                     "jarvis_local.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }

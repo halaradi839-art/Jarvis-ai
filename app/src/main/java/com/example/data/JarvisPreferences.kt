@@ -24,7 +24,8 @@ data class UserSettings(
     val autoSpeak: Boolean = true,
     val handsFreeCallLoop: Boolean = true,
     val hapticsEnabled: Boolean = true,
-    val hudTheme: HudTheme = HudTheme.CYAN
+    val hudTheme: HudTheme = HudTheme.CYAN,
+    val aiPersona: AiPersona = AiPersona.JARVIS
 )
 
 class JarvisPreferences(private val context: Context) {
@@ -38,20 +39,23 @@ class JarvisPreferences(private val context: Context) {
         val HANDS_FREE_CALL_LOOP = booleanPreferencesKey("hands_free_call_loop")
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val HUD_THEME = stringPreferencesKey("hud_theme")
+        val AI_PERSONA = stringPreferencesKey("ai_persona")
     }
 
     val settingsFlow: Flow<UserSettings> = context.jarvisDataStore.data.map { prefs ->
         val themeName = prefs[Keys.HUD_THEME] ?: HudTheme.CYAN.name
         val hudTheme = HudTheme.entries.firstOrNull { it.name == themeName } ?: HudTheme.CYAN
+        val persona = AiPersona.fromName(prefs[Keys.AI_PERSONA])
         UserSettings(
             userName = prefs[Keys.USER_NAME]?.ifBlank { "Commander" } ?: "Commander",
             phoneNumber = prefs[Keys.PHONE_NUMBER] ?: "",
-            ttsRate = (prefs[Keys.TTS_RATE] ?: 1.02f).coerceIn(0.7f, 1.4f),
-            ttsPitch = (prefs[Keys.TTS_PITCH] ?: 0.94f).coerceIn(0.7f, 1.3f),
+            ttsRate = (prefs[Keys.TTS_RATE] ?: persona.defaultRate).coerceIn(0.7f, 1.4f),
+            ttsPitch = (prefs[Keys.TTS_PITCH] ?: persona.defaultPitch).coerceIn(0.7f, 1.3f),
             autoSpeak = prefs[Keys.AUTO_SPEAK] ?: true,
             handsFreeCallLoop = prefs[Keys.HANDS_FREE_CALL_LOOP] ?: true,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
-            hudTheme = hudTheme
+            hudTheme = hudTheme,
+            aiPersona = persona
         )
     }
 
@@ -85,5 +89,14 @@ class JarvisPreferences(private val context: Context) {
 
     suspend fun updateHudTheme(theme: HudTheme) {
         context.jarvisDataStore.edit { it[Keys.HUD_THEME] = theme.name }
+    }
+
+    suspend fun selectPersona(persona: AiPersona) {
+        context.jarvisDataStore.edit { prefs ->
+            prefs[Keys.AI_PERSONA] = persona.name
+            prefs[Keys.HUD_THEME] = persona.defaultTheme.name
+            prefs[Keys.TTS_RATE] = persona.defaultRate
+            prefs[Keys.TTS_PITCH] = persona.defaultPitch
+        }
     }
 }

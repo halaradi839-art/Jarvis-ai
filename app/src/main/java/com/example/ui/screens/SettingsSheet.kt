@@ -52,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.AiPersona
 import com.example.data.UserSettings
 import com.example.ui.components.HudGlassCard
 import com.example.ui.theme.HudTheme
@@ -67,6 +68,7 @@ fun SettingsScreen(
     onUpdateUserName: (String) -> Unit,
     onUpdatePhoneNumber: (String) -> Unit,
     onUpdateHudTheme: (HudTheme) -> Unit,
+    onSelectPersona: (AiPersona) -> Unit,
     onUpdateTtsRate: (Float) -> Unit,
     onUpdateTtsPitch: (Float) -> Unit,
     onUpdateAutoSpeak: (Boolean) -> Unit,
@@ -117,6 +119,90 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.titleLarge,
                     color = hudColors.primaryGlow
                 )
+            }
+
+            // AI Persona Roster Card
+            HudGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+            ) {
+                Text(
+                    text = "AI ASSISTANT ROSTER",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = hudColors.primary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Switch between unique Stark-lab AI personalities, voices, and HUD signatures.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AiPersona.entries.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            pair.forEach { persona ->
+                                val selected = persona == settings.aiPersona
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (selected) persona.defaultTheme.primary.copy(alpha = 0.2f)
+                                            else VoidBlack.copy(alpha = 0.45f)
+                                        )
+                                        .border(
+                                            width = if (selected) 1.5.dp else 1.dp,
+                                            color = if (selected) persona.defaultTheme.primary
+                                            else hudColors.hairlineBorder,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable { onSelectPersona(persona) }
+                                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                                        .testTag("settings_persona_${persona.name.lowercase()}")
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(12.dp)
+                                            .clip(CircleShape)
+                                            .background(persona.defaultTheme.primary)
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = persona.displayName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) persona.defaultTheme.primaryGlow else TextPrimary,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = persona.tagline,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextSecondary,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    if (selected) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            tint = persona.defaultTheme.primary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
             }
 
             // Identity Card
