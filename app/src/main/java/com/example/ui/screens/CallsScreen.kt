@@ -27,8 +27,11 @@ import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallMissed
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Contacts
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
@@ -51,8 +54,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -97,12 +102,16 @@ fun CallsScreen(
     onCancelCallback: () -> Unit,
     onOpenPhoneAccountSettings: () -> Unit,
     onPreviewVoice: () -> Unit,
+    onSaveContact: (AiPersona) -> Unit,
+    onCallContact: (AiPersona) -> Unit,
     onOpenSystemDialer: (phoneNumber: String) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val hudColors = LocalHudColors.current
+    val clipboard = LocalClipboardManager.current
     var topicInput by rememberSaveable { mutableStateOf("") }
+    var showAllContacts by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier
@@ -445,6 +454,215 @@ fun CallsScreen(
                                 style = MaterialTheme.typography.labelLarge,
                                 maxLines = 1
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        // AI Phone Contacts Directory (Save to Phone Contacts & Dial from Phone App)
+        item(key = "ai_contacts_card") {
+            HudGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp),
+                borderColor = activePersona.defaultTheme.primary.copy(alpha = 0.55f),
+                showCornerBrackets = true
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Contacts,
+                            contentDescription = null,
+                            tint = activePersona.defaultTheme.primaryGlow,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "PHONE CONTACT NUMBER",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = activePersona.defaultTheme.primaryGlow
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showAllContacts = !showAllContacts },
+                        border = BorderStroke(1.dp, hudColors.hairlineBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = TextSecondary),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.testTag("toggle_all_contacts_button")
+                    ) {
+                        Text(
+                            text = if (showAllContacts) "Hide All" else "All 6",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Save ${activePersona.displayName} to your Contacts app, then enable 'Jarvis Reborn Network' in Calling Accounts to dial them directly from your Phone app.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    color = VoidBlack.copy(alpha = 0.45f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, activePersona.defaultTheme.primary.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = activePersona.displayName,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = activePersona.defaultTheme.primaryGlow
+                            )
+                            Text(
+                                text = activePersona.callerNumber,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextPrimary
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(activePersona.callerNumber))
+                            },
+                            modifier = Modifier.testTag("copy_persona_number_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.ContentCopy,
+                                contentDescription = "Copy ${activePersona.displayName} phone number",
+                                tint = TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { onSaveContact(activePersona) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = activePersona.defaultTheme.primary,
+                            contentColor = VoidBlack
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("save_contact_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PersonAdd,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Save Contact",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { onOpenSystemDialer(activePersona.callerNumber) },
+                        border = BorderStroke(1.dp, activePersona.defaultTheme.primary.copy(alpha = 0.65f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = activePersona.defaultTheme.primaryGlow),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("dial_contact_in_phone_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Dialpad,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Open in Phone",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
+                    }
+                }
+                AnimatedVisibility(visible = showAllContacts) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AiPersona.entries.forEach { persona ->
+                            Surface(
+                                color = hudColors.glassSurface,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, persona.defaultTheme.primary.copy(alpha = 0.25f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = persona.displayName,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = persona.defaultTheme.primaryGlow,
+                                            maxLines = 1
+                                        )
+                                        Text(
+                                            text = "${persona.callerNumber} · ${persona.tagline}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(
+                                            onClick = { onSaveContact(persona) },
+                                            modifier = Modifier.testTag("save_contact_${persona.name.lowercase()}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.PersonAdd,
+                                                contentDescription = "Save ${persona.displayName} contact",
+                                                tint = persona.defaultTheme.primaryGlow,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { onCallContact(persona) },
+                                            modifier = Modifier.testTag("call_contact_${persona.name.lowercase()}")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.Call,
+                                                contentDescription = "Call ${persona.displayName}",
+                                                tint = SignalEmerald,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -41,7 +41,7 @@ class TelecomCallManager(private val context: Context) {
                 .setCapabilities(PhoneAccount.CAPABILITY_CALL_PROVIDER)
                 .addSupportedUriScheme(PhoneAccount.SCHEME_TEL)
                 .setAddress(Uri.parse("tel:${AiPersona.JARVIS.callerNumber}"))
-                .setShortDescription("Receive live AI voice calls from Jarvis, Friday, Edith, Dum-E, Karen & Veronica in your Phone app")
+                .setShortDescription("Call or receive live AI voice calls from Jarvis, Friday, Edith, Dum-E, Karen & Veronica in your Phone app")
                 .build()
             tm.registerPhoneAccount(providerAccount)
         } catch (e: Exception) {

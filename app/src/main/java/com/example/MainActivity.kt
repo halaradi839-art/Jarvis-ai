@@ -12,6 +12,8 @@ import com.example.ui.JarvisApp
 import com.example.ui.JarvisViewModel
 import com.example.voice.EXTRA_ACCEPT_CALL
 import com.example.voice.EXTRA_CALL_TOPIC
+import com.example.voice.EXTRA_OUTGOING_CALL
+import com.example.voice.EXTRA_PERSONA_NAME
 
 class MainActivity : ComponentActivity() {
 
@@ -45,10 +47,19 @@ class MainActivity : ComponentActivity() {
     private fun handleIncomingCallIntent(intent: Intent?) {
         val topic = intent?.getStringExtra(EXTRA_CALL_TOPIC)
         val autoAccept = intent?.getBooleanExtra(EXTRA_ACCEPT_CALL, false) ?: false
-        if (topic != null || autoAccept) {
-            viewModel.handleNotificationCallIntent(topic, autoAccept)
+        val isOutgoing = intent?.getBooleanExtra(EXTRA_OUTGOING_CALL, false) ?: false
+        val personaName = intent?.getStringExtra(EXTRA_PERSONA_NAME)
+        if (topic != null || autoAccept || isOutgoing) {
+            viewModel.handleNotificationCallIntent(
+                topic = topic,
+                autoAccept = autoAccept,
+                isOutgoingContactCall = isOutgoing,
+                personaName = personaName
+            )
             intent?.removeExtra(EXTRA_CALL_TOPIC)
             intent?.removeExtra(EXTRA_ACCEPT_CALL)
+            intent?.removeExtra(EXTRA_OUTGOING_CALL)
+            intent?.removeExtra(EXTRA_PERSONA_NAME)
         }
     }
 }

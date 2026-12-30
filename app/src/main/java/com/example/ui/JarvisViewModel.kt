@@ -142,6 +142,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             TelecomCallBridge.events.collect { event ->
                 when (event) {
                     is TelecomCallEvent.Answered -> acceptIncomingCall(fromTelecom = true)
+                    is TelecomCallEvent.OutgoingStarted -> startOutgoingContactCall(
+                        persona = event.persona,
+                        topic = event.topic,
+                        fromTelecom = true
+                    )
                     is TelecomCallEvent.Rejected -> declineIncomingCall(fromTelecom = true)
                     is TelecomCallEvent.Disconnected -> endActiveCall(fromTelecom = true)
                     is TelecomCallEvent.Failed -> handleTelecomCallFallback()
@@ -628,7 +633,9 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
 
-        val hasCustomTopic = currentCall.topic.isNotBlank() && currentCall.topic != "Priority Voice Briefing"
+        val hasCustomTopic = currentCall.topic.isNotBlank() &&
+            currentCall.topic != "Priority Voice Briefing" &&
+            currentCall.topic != "Contact Call"
 
         // Immediately speak this AI's distinct opening voice line so EVERY AI always has a voice on answer!
         voiceEngine.speak(persona.callOpeningLine, flush = true) {
@@ -760,13 +767,71 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         callAlertHelper.pulseClick(settings.value.hapticsEnabled)
     }
 
-    fun handleNotificationCallIntent(topic: String?, autoAccept: Boolean) {
-        val resolvedTopic = topic?.takeIf { it.isNotBlank() } ?: "Priority Voice Briefing"
+    fun handleNotificationCallIntent(
+        topic: String?,
+        autoAccept: Boolean,
+        isOutgoingContactCall: Boolean = false,
+        personaName: String? = null
+    ) {
+        val resolvedTopic = topic?.takeIf { it.isNotBlank() } ?: if (isOutgoingContactCall) {
+            "Contact Call"
+        } else {
+            "Priority Voice Briefing"
+        }
+        if (isOutgoingContactCall) {
+            val persona = AiPersona.fromName(personaName)
+            startOutgoingContactCall(persona, resolvedTopic, fromTelecom = true)
+            return
+        }
         if (_uiState.value.callState.phase == CallPhase.IDLE) {
             launchRingingState(resolvedTopic, direction = "SCHEDULED_AI")
         }
         if (autoAccept) {
             acceptIncomingCall()
+        }
+    }
+
+    fun startOutgoingContactCall(
+        persona: AiPersona,
+        topic: String = "Contact Call",
+        fromTelecom: Boolean = false
+    ) {
+        val current = _uiState.value.callState
+        if (current.phase == CallPhase.ACTIVE && current.callerPersona == persona) return
+
+        viewModelScope.launch {
+            preferences.selectPersona(persona)
+        }
+        _uiState.update {
+            it.copy(
+                callState = CallState(
+                    phase = CallPhase.RINGING,
+                    topic = topic,
+                    durationSeconds = 0,
+                    isMuted = false,
+                    isSpeakerEnabled = true,
+                    liveCaption = "Connecting to ${persona.displayName} (${persona.callerNumber})…",
+                    direction = "OUTGOING_CONTACT",
+                    callerName = persona.displayName,
+                    callerNumber = persona.callerNumber,
+                    callerPersona = persona,
+                    viaNativePhoneApp = fromTelecom
+                )
+            )
+        }
+        acceptIncomingCall(fromTelecom = fromTelecom)
+    }
+
+    fun savePersonaContact(persona: AiPersona) {
+        val ok = callAlertHelper.savePersonaContact(persona)
+        _uiState.update {
+            it.copy(
+                snackMessage = if (ok) {
+                    "Save ${persona.displayName} (${persona.callerNumber}) — then call with Jarvis Reborn Network."
+                } else {
+                    "Contacts app is unavailable on this device."
+                }
+            )
         }
     }
 

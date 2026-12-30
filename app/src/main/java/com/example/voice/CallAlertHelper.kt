@@ -19,13 +19,16 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import android.provider.ContactsContract
 import com.example.MainActivity
 import com.example.R
+import com.example.data.AiPersona
 
 private const val TAG = "CallAlertHelper"
 const val CALL_NOTIFICATION_CHANNEL_ID = "jarvis_incoming_calls"
 const val CALL_NOTIFICATION_ID = 7001
 const val EXTRA_ACCEPT_CALL = "com.example.EXTRA_ACCEPT_CALL"
+const val EXTRA_OUTGOING_CALL = "com.example.EXTRA_OUTGOING_CALL"
 const val EXTRA_CALL_TOPIC = "com.example.EXTRA_CALL_TOPIC"
 
 class CallAlertHelper(private val context: Context) {
@@ -187,6 +190,82 @@ class CallAlertHelper(private val context: Context) {
             NotificationManagerCompat.from(context).notify(CALL_NOTIFICATION_ID, notification)
         } catch (e: SecurityException) {
             Log.w(TAG, "Notification permission denied", e)
+        }
+    }
+
+    fun postOutgoingCallNotification(persona: AiPersona, topic: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OUTGOING_CALL, true)
+            putExtra(EXTRA_PERSONA_NAME, persona.name)
+            putExtra(EXTRA_CALL_TOPIC, topic)
+        }
+        val openPending = PendingIntent.getActivity(
+            context,
+            3,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, CALL_NOTIFICATION_CHANNEL_ID)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("${persona.displayName} · ${persona.callerNumber}")
+            .setContentText("Connected — tap to open live voice call")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setOngoing(true)
+            .setAutoCancel(true)
+            .setContentIntent(openPending)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(CALL_NOTIFICATION_ID, notification)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Notification permission denied", e)
+        }
+    }
+
+    /**
+     * Opens the native Android Contacts app pre-filled with this AI persona's
+     * name and safe fictional contact number. Requires zero Contacts permissions.
+     */
+    fun savePersonaContact(persona: AiPersona): Boolean {
+        return try {
+            val intent = Intent(ContactsContract.Intents.Insert.ACTION).apply {
+                type = ContactsContract.RawContacts.CONTENT_TYPE
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(
+                    ContactsContract.Intents.Insert.NAME,
+                    "${persona.displayName} (Jarvis Reborn)"
+                )
+                putExtra(ContactsContract.Intents.Insert.PHONE, persona.callerNumber)
+                putExtra(
+                    ContactsContract.Intents.Insert.PHONE_TYPE,
+                    ContactsContract.CommonDataKinds.Phone.TYPE_WORK
+                )
+                putExtra(
+                    ContactsContract.Intents.Insert.COMPANY,
+                    "Jarvis Reborn"
+                )
+                putExtra(
+                    ContactsContract.Intents.Insert.JOB_TITLE,
+                    persona.tagline
+                )
+                putExtra(
+                    ContactsContract.Intents.Insert.NOTES,
+                    "Call using 'Jarvis Reborn Network' in Phone > Settings > Calling accounts to talk live with ${persona.displayName}."
+                )
+            }
+            context.startActivity(intent)
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to open Contacts insert screen", e)
+            false
         }
     }
 

@@ -333,6 +333,11 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                                         onCancelCallback = { viewModel.cancelScheduledCallback() },
                                         onOpenPhoneAccountSettings = { viewModel.openPhoneAccountSettings() },
                                         onPreviewVoice = { viewModel.previewPersonaVoice(settings.aiPersona) },
+                                        onSaveContact = { viewModel.savePersonaContact(it) },
+                                        onCallContact = { persona ->
+                                            requestNotifIfNeeded()
+                                            viewModel.startOutgoingContactCall(persona)
+                                        },
                                         onOpenSystemDialer = { viewModel.openSystemDialer(it) },
                                         onOpenSettings = { viewModel.openSettings(true) }
                                     )

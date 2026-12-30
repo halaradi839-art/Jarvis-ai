@@ -24,7 +24,7 @@ enum class AiPersona(
         displayName = "J.A.R.V.I.S.",
         shortName = "Jarvis",
         tagline = "Tactical Butler",
-        callerNumber = "+1-800-527-8471",
+        callerNumber = "+1-212-555-0101",
         defaultTheme = HudTheme.CYAN,
         defaultRate = 0.98f,
         defaultPitch = 0.86f,
@@ -40,7 +40,7 @@ enum class AiPersona(
         displayName = "F.R.I.D.A.Y.",
         shortName = "Friday",
         tagline = "Field Co-Pilot",
-        callerNumber = "+1-800-374-3292",
+        callerNumber = "+1-212-555-0102",
         defaultTheme = HudTheme.GOLD,
         defaultRate = 1.07f,
         defaultPitch = 1.08f,
@@ -56,7 +56,7 @@ enum class AiPersona(
         displayName = "E.D.I.T.H.",
         shortName = "Edith",
         tagline = "Defense Intel",
-        callerNumber = "+1-800-334-8430",
+        callerNumber = "+1-212-555-0103",
         defaultTheme = HudTheme.VIOLET,
         defaultRate = 1.00f,
         defaultPitch = 0.98f,
@@ -72,7 +72,7 @@ enum class AiPersona(
         displayName = "DUM-E",
         shortName = "Dum-E",
         tagline = "Workshop Bot",
-        callerNumber = "+1-800-386-3001",
+        callerNumber = "+1-212-555-0104",
         defaultTheme = HudTheme.EMERALD,
         defaultRate = 0.88f,
         defaultPitch = 0.74f,
@@ -88,7 +88,7 @@ enum class AiPersona(
         displayName = "K.A.R.E.N.",
         shortName = "Karen",
         tagline = "Suit Companion",
-        callerNumber = "+1-800-527-3605",
+        callerNumber = "+1-212-555-0105",
         defaultTheme = HudTheme.CYAN,
         defaultRate = 1.04f,
         defaultPitch = 1.14f,
@@ -104,7 +104,7 @@ enum class AiPersona(
         displayName = "V.E.R.O.N.I.C.A.",
         shortName = "Veronica",
         tagline = "Crisis Ops",
-        callerNumber = "+1-800-837-6642",
+        callerNumber = "+1-212-555-0106",
         defaultTheme = HudTheme.GOLD,
         defaultRate = 0.95f,
         defaultPitch = 0.90f,
@@ -120,5 +120,17 @@ enum class AiPersona(
     companion object {
         fun fromName(raw: String?): AiPersona =
             entries.firstOrNull { it.name == raw } ?: JARVIS
+
+        /**
+         * Matches a dialed phone number (e.g. "+12125550101", "212-555-0101", "5550101")
+         * against each AI persona's assigned contact number.
+         */
+        fun fromPhoneNumber(raw: String?): AiPersona? {
+            val digits = raw?.filter { it.isDigit() }?.takeIf { it.length >= 7 } ?: return null
+            val last7 = digits.takeLast(7)
+            return entries.firstOrNull { persona ->
+                persona.callerNumber.filter { it.isDigit() }.endsWith(last7)
+            }
+        }
     }
 }

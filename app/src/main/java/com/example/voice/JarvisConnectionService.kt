@@ -1,5 +1,6 @@
 package com.example.voice
 
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.telecom.Connection
@@ -9,6 +10,7 @@ import android.telecom.DisconnectCause
 import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.util.Log
+import com.example.MainActivity
 import com.example.data.AiPersona
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -20,6 +22,7 @@ const val EXTRA_CALLER_NUMBER = "com.example.EXTRA_CALLER_NUMBER"
 
 sealed interface TelecomCallEvent {
     data class Answered(val persona: AiPersona, val topic: String) : TelecomCallEvent
+    data class OutgoingStarted(val persona: AiPersona, val topic: String) : TelecomCallEvent
     data class Rejected(val persona: AiPersona, val topic: String) : TelecomCallEvent
     data class Disconnected(val persona: AiPersona, val topic: String) : TelecomCallEvent
     data class Failed(val persona: AiPersona, val topic: String) : TelecomCallEvent
@@ -61,7 +64,8 @@ object TelecomCallBridge {
 class JarvisConnection(
     private val persona: AiPersona,
     private val topic: String,
-    private val isSelfManaged: Boolean
+    private val isSelfManaged: Boolean,
+    isOutgoing: Boolean = false
 ) : Connection() {
 
     init {
@@ -71,7 +75,11 @@ class JarvisConnection(
         if (isSelfManaged && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             connectionProperties = PROPERTY_SELF_MANAGED
         }
-        setRinging()
+        if (isOutgoing) {
+            setDialing()
+        } else {
+            setRinging()
+        }
     }
 
     override fun onAnswer() {
@@ -156,16 +164,51 @@ class JarvisConnectionService : ConnectionService() {
         connectionManagerPhoneAccount: PhoneAccountHandle?,
         request: ConnectionRequest?
     ): Connection {
-        val persona = AiPersona.fromName(request?.extras?.getString(EXTRA_PERSONA_NAME))
+        val dialedNumber = request?.address?.schemeSpecificPart
+        val persona = AiPersona.fromPhoneNumber(dialedNumber)
+            ?: AiPersona.fromName(request?.extras?.getString(EXTRA_PERSONA_NAME))
+        val topic = "Contact Call"
         val isSelfManaged = connectionManagerPhoneAccount?.id?.contains("self") == true
-        return JarvisConnection(
+        Log.d(TAG, "Outgoing Telecom call to ${persona.displayName} (dialed=${dialedNumber ?: "unknown"})")
+
+        val connection = JarvisConnection(
             persona = persona,
-            topic = "Direct Voice Link",
-            isSelfManaged = isSelfManaged
+            topic = topic,
+            isSelfManaged = isSelfManaged,
+            isOutgoing = true
         ).apply {
-            setDialing()
             setActive()
             TelecomCallBridge.activeConnection = this
         }
+
+        // Notify active app UI and post an ongoing notification so user can always jump into voice chat
+        TelecomCallBridge.emit(TelecomCallEvent.OutgoingStarted(persona, topic))
+        CallAlertHelper(applicationContext).postOutgoingCallNotification(
+            persona = persona,
+            topic = topic
+        )
+        runCatching {
+            val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(EXTRA_OUTGOING_CALL, true)
+                putExtra(EXTRA_PERSONA_NAME, persona.name)
+                putExtra(EXTRA_CALL_TOPIC, topic)
+            }
+            applicationContext.startActivity(launchIntent)
+        }.onFailure {
+            Log.w(TAG, "Background launch deferred to notification: ${it.message}")
+        }
+        return connection
+    }
+
+    override fun onCreateOutgoingConnectionFailed(
+        connectionManagerPhoneAccount: PhoneAccountHandle?,
+        request: ConnectionRequest?
+    ) {
+        super.onCreateOutgoingConnectionFailed(connectionManagerPhoneAccount, request)
+        val persona = AiPersona.fromPhoneNumber(request?.address?.schemeSpecificPart)
+            ?: AiPersona.fromName(request?.extras?.getString(EXTRA_PERSONA_NAME))
+        Log.w(TAG, "Outgoing Telecom connection failed for ${persona.displayName}")
+        TelecomCallBridge.emit(TelecomCallEvent.Failed(persona, "Contact Call"))
     }
 }
