@@ -151,7 +151,7 @@ private fun LockscreenBuddyContent(
     var dateText by remember { mutableStateOf(formatDateNow()) }
     val composeAccent = remember(activeSuit, accentColor) {
         when {
-            activeSuit.isSymbiote -> Color(activeSuit.trimHi)
+            activeSuit.isSymbiote || activeSuit.hasSkullEmblem -> Color.White
             activeSuit.isCosmic -> Color(activeSuit.trimHi)
             activeSuit.isEmperor -> Color(activeSuit.primaryHi)
             else -> Color(activeSuit.coreGlow)
@@ -172,9 +172,11 @@ private fun LockscreenBuddyContent(
             .background(
                 Brush.verticalGradient(
                     colors = when {
-                        activeSuit.isSymbiote -> listOf(Color(0xFF050508), Color(0xFF14141D), Color(0xFF06060A))
+                        activeSuit.isSymbiote || activeSuit.hasSkullEmblem -> listOf(Color(0xFF050508), Color(0xFF14141D), Color(0xFF06060A))
                         activeSuit.isCosmic -> listOf(Color(0xFF0A071E), Color(0xFF1E1546), Color(0xFF09061A))
-                        activeSuit.isEmperor -> listOf(Color(0xFF14070B), Color(0xFF33141E), Color(0xFF100609))
+                        activeSuit.hasHoodedCloak -> listOf(Color(0xFF06130C), Color(0xFF143020), Color(0xFF050E09))
+                        activeSuit.hasLightning -> listOf(Color(0xFF08111F), Color(0xFF162C4E), Color(0xFF060D18))
+                        activeSuit.isEmperor || activeSuit.hasCape -> listOf(Color(0xFF14070B), Color(0xFF33141E), Color(0xFF100609))
                         else -> listOf(VoidBlack, DeepSlate, VoidBlack)
                     }
                 )

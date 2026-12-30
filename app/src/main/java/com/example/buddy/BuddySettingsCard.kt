@@ -109,7 +109,7 @@ fun BuddySettingsCard(
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Hi-bit realistic pixel-art full-body buddy for all apps and home screen. Includes Mark L Nano, King in Black, Cosmic God, and Emperor Stark.",
+            text = "Sharp comic pixel-art full-body buddy for all apps and home screen. Now featuring 18 suits including Doom, Infamous, 2099, Superior, Iron Thor, Punisher WM & more.",
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary
         )
@@ -119,11 +119,16 @@ fun BuddySettingsCard(
         val stageColors = when {
             buddySuit.isSymbiote -> listOf(Color(0xFF0A0A0F), Color(0xFF20202D), Color(0xFF09090D))
             buddySuit.isCosmic -> listOf(Color(0xFF100C28), Color(0xFF281D56), Color(0xFF0C091F))
+            buddySuit.hasHoodedCloak -> listOf(Color(0xFF0D2016), Color(0xFF1C3F2B), Color(0xFF0A1710))
+            buddySuit.hasLightning -> listOf(Color(0xFF10192B), Color(0xFF23385A), Color(0xFF0D1422))
+            buddySuit.hasSkullEmblem -> listOf(Color(0xFF111216), Color(0xFF252830), Color(0xFF0D0E12))
             buddySuit.isEmperor -> listOf(Color(0xFF241016), Color(0xFF421C26), Color(0xFF180A0F))
+            buddySuit.hasCape -> listOf(Color(0xFF1D0C12), Color(0xFF381620), Color(0xFF13080C))
+            buddySuit.hasHeavyVents -> listOf(Color(0xFF21160F), Color(0xFF3D2818), Color(0xFF160E0A))
             else -> listOf(Color(0xFF2C3B47), Color(0xFF4F6676), Color(0xFF27343F))
         }
         val badgeColor = when {
-            buddySuit.isSymbiote -> Color.White
+            buddySuit.isSymbiote || buddySuit.hasSkullEmblem -> Color.White
             buddySuit.isCosmic -> Color(buddySuit.trimHi)
             buddySuit.isEmperor -> Color(buddySuit.primaryHi)
             else -> Color(buddySuit.coreGlow)
@@ -191,7 +196,7 @@ fun BuddySettingsCard(
 
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "SUIT MENU / ARMORY",
+            text = "SUIT MENU / ARMORY (${BuddySuit.entries.size} SUITS)",
             style = MaterialTheme.typography.labelSmall,
             color = TextMuted
         )
@@ -413,7 +418,7 @@ fun SuitMenuGrid(
                 pair.forEach { suit ->
                     val selected = suit == selectedSuit
                     val accent = when {
-                        suit.isSymbiote -> Color.White
+                        suit.isSymbiote || suit.hasSkullEmblem -> Color.White
                         suit.isCosmic -> Color(suit.trimHi)
                         suit.isEmperor -> Color(suit.primaryHi)
                         else -> Color(suit.coreGlow)
@@ -425,10 +430,11 @@ fun SuitMenuGrid(
                             .clip(RoundedCornerShape(14.dp))
                             .background(
                                 when {
-                                    selected && suit.isSymbiote -> Color(0xFF1A1A26)
+                                    selected && (suit.isSymbiote || suit.hasSkullEmblem) -> Color(0xFF1A1A24)
                                     selected && suit.isCosmic -> Color(0xFF1D163C)
+                                    selected && suit.hasHoodedCloak -> Color(0xFF112C1D)
                                     selected && suit.isEmperor -> Color(0xFF31141E)
-                                    selected -> Color(suit.primaryDark).copy(alpha = 0.55f)
+                                    selected -> Color(suit.primaryDark).copy(alpha = 0.58f)
                                     else -> VoidBlack.copy(alpha = 0.55f)
                                 }
                             )
@@ -447,9 +453,12 @@ fun SuitMenuGrid(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
                                     when {
-                                        suit.isSymbiote -> Color(0xFF0A0A10)
+                                        suit.isSymbiote || suit.hasSkullEmblem -> Color(0xFF0A0A10)
                                         suit.isCosmic -> Color(0xFF120E2C)
+                                        suit.hasHoodedCloak -> Color(0xFF0E2217)
+                                        suit.hasLightning -> Color(0xFF122038)
                                         suit.isEmperor -> Color(0xFF221016)
+                                        suit.hasHeavyVents -> Color(0xFF20150E)
                                         else -> Color(0xFF334452)
                                     }
                                 ),
