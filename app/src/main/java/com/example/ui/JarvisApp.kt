@@ -123,6 +123,26 @@ fun JarvisApp(viewModel: JarvisViewModel) {
         }
     }
 
+    val buddyPermsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { /* Overlay runs cleanly either way; mic enables direct talking */ }
+
+    fun requestBuddyPermissions() {
+        val needed = buildList {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                add(Manifest.permission.RECORD_AUDIO)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (needed.isNotEmpty()) {
+            buddyPermsLauncher.launch(needed.toTypedArray())
+        }
+    }
+
     LaunchedEffect(uiState.snackMessage) {
         val msg = uiState.snackMessage ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(msg)
@@ -340,7 +360,7 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                     onUpdateBuddyStyle = viewModel::updateBuddyStyle,
                     onUpdateBuddySuit = viewModel::updateBuddySuit,
                     onUpdateBuddySize = viewModel::updateBuddySize,
-                    onRequestNotifications = { requestNotifIfNeeded() },
+                    onRequestNotifications = { requestBuddyPermissions() },
                     onSelectPersona = { viewModel.selectPersona(it) },
                     onPreviewVoice = { viewModel.previewPersonaVoice(it) },
                     onUpdateTtsRate = viewModel::updateTtsRate,
@@ -364,7 +384,7 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                     onStyleChange = viewModel::updateBuddyStyle,
                     onSuitChange = viewModel::updateBuddySuit,
                     onSizeChange = viewModel::updateBuddySize,
-                    onRequestNotifications = { requestNotifIfNeeded() },
+                    onRequestNotifications = { requestBuddyPermissions() },
                     onClose = { viewModel.openSuitMenu(false) }
                 )
             }

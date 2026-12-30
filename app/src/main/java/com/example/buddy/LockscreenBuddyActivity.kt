@@ -1,15 +1,22 @@
 package com.example.buddy
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -32,6 +39,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -50,13 +59,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.MainActivity
 import com.example.ui.theme.DeepSlate
+import com.example.ui.theme.SignalAmber
+import com.example.ui.theme.SignalCrimson
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.VoidBlack
 import kotlinx.coroutines.delay
@@ -66,9 +81,12 @@ import java.util.Locale
 
 /**
  * Full-body pixel-art companion activity displayed cleanly over the Android lockscreen.
- * Includes a live horizontal Suit Menu strip featuring Crimson Gold, King in Black, and more.
+ * Supports real voice chat (listening, Gemini replies, TTS voice output, and voice suit
+ * switching) plus a live horizontal Suit Menu strip.
  */
 class LockscreenBuddyActivity : ComponentActivity() {
+
+    private var talkController: BuddyTalkController? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,12 +114,19 @@ class LockscreenBuddyActivity : ComponentActivity() {
         val personaName = intent?.getStringExtra(EXTRA_PERSONA_NAME)?.takeIf { it.isNotBlank() }
             ?: "J.A.R.V.I.S."
 
+        val controller = BuddyTalkController(context = this)
+        talkController = controller
+
         setContent {
+            val talkState by controller.state.collectAsStateWithLifecycle()
             LockscreenBuddyContent(
                 initialStyle = initialStyle,
                 initialSuit = initialSuit,
                 accentColor = accentColor,
                 personaName = personaName,
+                talkState = talkState,
+                onToggleTalk = { controller.toggleTalk() },
+                onDismissBubble = { controller.dismissBubble() },
                 onOpenJarvis = {
                     val openIntent = Intent(this, MainActivity::class.java).apply {
                         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -112,6 +137,12 @@ class LockscreenBuddyActivity : ComponentActivity() {
                 onClose = { finish() }
             )
         }
+    }
+
+    override fun onDestroy() {
+        talkController?.release()
+        talkController = null
+        super.onDestroy()
     }
 
     companion object {
@@ -142,13 +173,40 @@ private fun LockscreenBuddyContent(
     initialSuit: BuddySuit,
     accentColor: Int,
     personaName: String,
+    talkState: BuddyTalkState,
+    onToggleTalk: () -> Unit,
+    onDismissBubble: () -> Unit,
     onOpenJarvis: () -> Unit,
     onClose: () -> Unit
 ) {
+    val context = LocalContext.current
     var activeStyle by remember { mutableStateOf(initialStyle) }
     var activeSuit by remember { mutableStateOf(initialSuit) }
     var clockText by remember { mutableStateOf(formatTimeNow()) }
     var dateText by remember { mutableStateOf(formatDateNow()) }
+
+    LaunchedEffect(talkState.activeSuit) {
+        activeSuit = talkState.activeSuit
+    }
+
+    val micLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) onToggleTalk()
+    }
+
+    fun startOrStopTalk() {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            onToggleTalk()
+        } else {
+            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
     val composeAccent = remember(activeSuit, accentColor) {
         when {
             activeSuit.isSymbiote || activeSuit.hasSkullEmblem -> Color.White
@@ -186,13 +244,12 @@ private fun LockscreenBuddyContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 18.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = clockText,
-                fontSize = 54.sp,
+                fontSize = 52.sp,
                 fontWeight = FontWeight.Light,
                 color = Color.White,
                 letterSpacing = 2.sp
@@ -210,7 +267,55 @@ private fun LockscreenBuddyContent(
                 color = TextSecondary
             )
 
-            // Full-body crisp pixel-art interactive buddy
+            // Live speech bubble over lockscreen buddy
+            AnimatedVisibility(
+                visible = talkState.bubbleVisible,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                val bubbleAccent = when (talkState.phase) {
+                    BuddyTalkPhase.ERROR -> SignalCrimson
+                    BuddyTalkPhase.THINKING -> SignalAmber
+                    BuddyTalkPhase.LISTENING -> Color(0xFF48EEFF)
+                    else -> composeAccent
+                }
+                val bubbleHeader = when (talkState.phase) {
+                    BuddyTalkPhase.LISTENING -> "LISTENING"
+                    BuddyTalkPhase.THINKING -> "THINKING"
+                    BuddyTalkPhase.SPEAKING -> "SPEAKING"
+                    BuddyTalkPhase.ERROR -> "VOICE LINK"
+                    BuddyTalkPhase.IDLE -> "REPLY"
+                }
+                Surface(
+                    color = Color(0xE80A0F1A),
+                    border = BorderStroke(1.2.dp, bubbleAccent.copy(alpha = 0.85f)),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 420.dp)
+                        .padding(top = 10.dp)
+                        .clickable { onDismissBubble() }
+                        .testTag("lockscreen_speech_bubble")
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                        Text(
+                            text = "${personaName.uppercase(Locale.getDefault())} • $bubbleHeader",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = bubbleAccent
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = talkState.text,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White,
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Full-body crisp pixel-art interactive buddy (tap to talk!)
             AndroidView(
                 factory = { ctx ->
                     BuddyOverlayView(
@@ -219,12 +324,15 @@ private fun LockscreenBuddyContent(
                         buddySuit = activeSuit,
                         showCloseChip = false,
                         interactive = true,
-                        onTapBuddy = { /* Wave triggered in view */ }
+                        onTapBuddy = { startOrStopTalk() }
                     )
                 },
                 update = { view ->
                     view.buddyStyle = activeStyle
                     view.buddySuit = activeSuit
+                    if (talkState.phase == BuddyTalkPhase.SPEAKING || talkState.phase == BuddyTalkPhase.LISTENING) {
+                        view.triggerWave()
+                    }
                     view.invalidate()
                 },
                 modifier = Modifier
@@ -234,7 +342,7 @@ private fun LockscreenBuddyContent(
                     .testTag("lockscreen_buddy_canvas")
             )
 
-            // Horizontal Suit Menu strip right on lockscreen
+            // Horizontal Suit Menu strip
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
@@ -244,7 +352,12 @@ private fun LockscreenBuddyContent(
             ) {
                 BuddySuit.entries.forEach { suit ->
                     val selected = suit == activeSuit
-                    val borderTint = if (suit.isSymbiote) Color.White else Color(suit.coreGlow)
+                    val borderTint = when {
+                        suit.isSymbiote || suit.hasSkullEmblem -> Color.White
+                        suit.isCosmic -> Color(suit.trimHi)
+                        suit.isEmperor -> Color(suit.primaryHi)
+                        else -> Color(suit.coreGlow)
+                    }
                     Surface(
                         color = if (selected) borderTint.copy(alpha = 0.18f) else DeepSlate.copy(alpha = 0.72f),
                         border = BorderStroke(
@@ -270,7 +383,7 @@ private fun LockscreenBuddyContent(
             // Style pills
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(bottom = 14.dp)
+                modifier = Modifier.padding(bottom = 12.dp)
             ) {
                 BuddyStyle.entries.forEach { style ->
                     val selected = style == activeStyle
@@ -296,34 +409,61 @@ private fun LockscreenBuddyContent(
                 }
             }
 
-            // Action row
+            // Action row: Talk / Stop | Open App | Close
+            val isBusy = talkState.phase == BuddyTalkPhase.LISTENING ||
+                talkState.phase == BuddyTalkPhase.SPEAKING ||
+                talkState.phase == BuddyTalkPhase.THINKING
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 440.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    onClick = onOpenJarvis,
+                    onClick = { startOrStopTalk() },
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = composeAccent,
+                        containerColor = when (talkState.phase) {
+                            BuddyTalkPhase.LISTENING -> SignalCrimson
+                            BuddyTalkPhase.SPEAKING -> SignalAmber
+                            else -> composeAccent
+                        },
                         contentColor = VoidBlack
                     ),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
-                        .testTag("lockscreen_open_jarvis")
+                        .testTag("lockscreen_talk_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Mic,
+                        imageVector = if (isBusy) Icons.Filled.Stop else Icons.Filled.Mic,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Talk to Jarvis",
+                        text = when (talkState.phase) {
+                            BuddyTalkPhase.LISTENING -> "Listening…"
+                            BuddyTalkPhase.THINKING -> "Thinking…"
+                            BuddyTalkPhase.SPEAKING -> "Stop"
+                            else -> "Talk to Buddy"
+                        },
                         style = MaterialTheme.typography.labelLarge
+                    )
+                }
+                OutlinedButton(
+                    onClick = onOpenJarvis,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .height(52.dp)
+                        .testTag("lockscreen_open_jarvis")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.OpenInNew,
+                        contentDescription = "Open Jarvis AI app",
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
                 OutlinedButton(

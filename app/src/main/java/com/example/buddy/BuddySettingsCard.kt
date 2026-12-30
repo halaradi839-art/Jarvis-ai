@@ -109,7 +109,7 @@ fun BuddySettingsCard(
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Sharp comic pixel-art full-body buddy for all apps and home screen. Now featuring 18 suits including Doom, Infamous, 2099, Superior, Iron Thor, Punisher WM & more.",
+            text = "Tap the floating or lockscreen buddy to talk and get spoken AI replies over any app—or say \"switch to King in Black\" or \"wear Doctor Doom\"!",
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary
         )
