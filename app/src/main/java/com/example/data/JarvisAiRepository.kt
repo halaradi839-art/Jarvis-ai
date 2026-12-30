@@ -18,6 +18,7 @@ import java.io.BufferedReader
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
 import kotlinx.coroutines.CancellationException
@@ -272,46 +273,108 @@ class JarvisAiRepository {
         contents: JSONArray,
         onChunk: (accumulated: String) -> Unit
     ): String {
-        val models = if (modelOverride.isNotBlank()) {
-            listOf(modelOverride.trim() to null, FALLBACK_MODEL_NAME to "MINIMAL")
-        } else {
-            listOf(PRIMARY_MODEL_NAME to "LOW", FALLBACK_MODEL_NAME to "MINIMAL")
+        data class Attempt(
+            val modelName: String,
+            val thinkingLevel: String?,
+            val streaming: Boolean,
+            val connectTimeoutMs: Int,
+            val readTimeoutMs: Int
+        )
+
+        val primaryModel = modelOverride.trim().ifBlank { PRIMARY_MODEL_NAME }
+        val attempts = buildList {
+            if (modelOverride.isNotBlank()) {
+                add(Attempt(primaryModel, null, streaming = true, connectTimeoutMs = 10_000, readTimeoutMs = 15_000))
+                add(Attempt(primaryModel, null, streaming = false, connectTimeoutMs = 10_000, readTimeoutMs = 25_000))
+                add(Attempt(FALLBACK_MODEL_NAME, "MINIMAL", streaming = false, connectTimeoutMs = 10_000, readTimeoutMs = 25_000))
+            } else {
+                // Fast SSE first; if mobile network buffers/times out, fall back immediately to ultra-fast unary Flash-Lite
+                add(Attempt(PRIMARY_MODEL_NAME, "LOW", streaming = true, connectTimeoutMs = 10_000, readTimeoutMs = 12_000))
+                add(Attempt(FALLBACK_MODEL_NAME, "MINIMAL", streaming = false, connectTimeoutMs = 10_000, readTimeoutMs = 20_000))
+                add(Attempt(FALLBACK_MODEL_NAME, null, streaming = false, connectTimeoutMs = 10_000, readTimeoutMs = 25_000))
+            }
         }
 
         var lastError: Exception? = null
-        for ((index, pair) in models.withIndex()) {
-            val (modelName, thinkingLevel) = pair
-            val timeoutMs = if (index == 0) PRIMARY_TIMEOUT_MS else FALLBACK_TIMEOUT_MS
+        for ((index, attempt) in attempts.withIndex()) {
             try {
-                return withTimeout(timeoutMs) {
+                val result = if (attempt.streaming) {
                     executeRestSseCall(
                         apiKey = apiKey,
-                        modelName = modelName,
-                        thinkingLevel = thinkingLevel,
+                        modelName = attempt.modelName,
+                        thinkingLevel = attempt.thinkingLevel,
                         systemInstruction = systemInstruction,
                         contents = contents,
+                        connectTimeoutMs = attempt.connectTimeoutMs,
+                        readTimeoutMs = attempt.readTimeoutMs,
+                        onChunk = onChunk
+                    )
+                } else {
+                    executeRestUnaryCall(
+                        apiKey = apiKey,
+                        modelName = attempt.modelName,
+                        thinkingLevel = attempt.thinkingLevel,
+                        systemInstruction = systemInstruction,
+                        contents = contents,
+                        connectTimeoutMs = attempt.connectTimeoutMs,
+                        readTimeoutMs = attempt.readTimeoutMs,
                         onChunk = onChunk
                     )
                 }
-            } catch (e: TimeoutCancellationException) {
-                currentCoroutineContext().ensureActive()
-                lastError = e
-                Log.w(TAG, "Custom API call timed out on $modelName; trying fallback if available.")
+                if (result.isNotBlank()) return result
+                lastError = IllegalStateException("Empty response from ${attempt.modelName}.")
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: SocketTimeoutException) {
+                currentCoroutineContext().ensureActive()
+                lastError = e
+                Log.w(TAG, "Custom API timed out on ${attempt.modelName} (stream=${attempt.streaming}); trying fallback.", e)
             } catch (e: CustomApiHttpException) {
-                val transient = e.statusCode in listOf(429, 503, 504) ||
-                    (e.statusCode == 404 && index == 0 && modelOverride.isBlank())
-                if (!transient || index == models.lastIndex) {
+                val retryable = e.statusCode in listOf(404, 429, 500, 503, 504) ||
+                    (e.statusCode == 400 && e.message.contains("thinking", ignoreCase = true))
+                if (!retryable || index == attempts.lastIndex) {
                     throw e
                 }
                 lastError = e
-                Log.w(TAG, "Custom API hit HTTP ${e.statusCode} on $modelName; trying fallback.")
+                Log.w(TAG, "Custom API HTTP ${e.statusCode} on ${attempt.modelName}; trying fallback.")
             } catch (e: Exception) {
-                throw e
+                if (index == attempts.lastIndex) throw e
+                lastError = e
+                Log.w(TAG, "Custom API error on ${attempt.modelName}; trying fallback: ${e.message}")
             }
         }
-        throw lastError ?: IllegalStateException("Custom API request failed.")
+        throw lastError ?: IllegalStateException("Custom API request timed out.")
+    }
+
+    private fun buildRestPayload(
+        systemInstruction: String,
+        contents: JSONArray,
+        thinkingLevel: String?
+    ): String = JSONObject().apply {
+        put(
+            "system_instruction",
+            JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemInstruction)))
+        )
+        put("contents", contents)
+        if (!thinkingLevel.isNullOrBlank()) {
+            put(
+                "generationConfig",
+                JSONObject().put(
+                    "thinkingConfig",
+                    JSONObject().put("thinkingLevel", thinkingLevel)
+                )
+            )
+        }
+    }.toString()
+
+    private fun readHttpError(connection: HttpURLConnection, statusCode: Int): CustomApiHttpException {
+        val errBody = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+        val parsedMessage = try {
+            JSONObject(errBody).optJSONObject("error")?.optString("message").orEmpty()
+        } catch (_: Exception) {
+            ""
+        }.ifBlank { "HTTP $statusCode from Gemini API." }
+        return CustomApiHttpException(statusCode, parsedMessage)
     }
 
     private suspend fun executeRestSseCall(
@@ -320,52 +383,36 @@ class JarvisAiRepository {
         thinkingLevel: String?,
         systemInstruction: String,
         contents: JSONArray,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
         onChunk: (accumulated: String) -> Unit
     ): String = withContext(Dispatchers.IO) {
         val encodedModel = URLEncoder.encode(modelName, "UTF-8")
         val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:streamGenerateContent?alt=sse")
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
-            connectTimeout = 15_000
-            readTimeout = 25_000
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            useCaches = false
             doOutput = true
             setRequestProperty("Content-Type", "application/json; charset=UTF-8")
             setRequestProperty("Accept", "text/event-stream")
+            setRequestProperty("Accept-Encoding", "identity")
+            setRequestProperty("Connection", "close")
             setRequestProperty("x-goog-api-key", apiKey)
         }
 
-        val payload = JSONObject().apply {
-            put(
-                "system_instruction",
-                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemInstruction)))
-            )
-            put("contents", contents)
-            if (!thinkingLevel.isNullOrBlank()) {
-                put(
-                    "generationConfig",
-                    JSONObject().put(
-                        "thinkingConfig",
-                        JSONObject().put("thinkingLevel", thinkingLevel)
-                    )
-                )
-            }
-        }
+        val payload = buildRestPayload(systemInstruction, contents, thinkingLevel)
 
         try {
             OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(payload.toString())
+                writer.write(payload)
                 writer.flush()
             }
 
             val statusCode = connection.responseCode
             if (statusCode !in 200..299) {
-                val errBody = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
-                val parsedMessage = try {
-                    JSONObject(errBody).optJSONObject("error")?.optString("message").orEmpty()
-                } catch (_: Exception) {
-                    ""
-                }.ifBlank { "HTTP $statusCode from Gemini API." }
-                throw CustomApiHttpException(statusCode, parsedMessage)
+                throw readHttpError(connection, statusCode)
             }
 
             val accumulated = StringBuilder()
@@ -385,6 +432,54 @@ class JarvisAiRepository {
                 }
             }
             accumulated.toString().trim()
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private suspend fun executeRestUnaryCall(
+        apiKey: String,
+        modelName: String,
+        thinkingLevel: String?,
+        systemInstruction: String,
+        contents: JSONArray,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int,
+        onChunk: (accumulated: String) -> Unit
+    ): String = withContext(Dispatchers.IO) {
+        val encodedModel = URLEncoder.encode(modelName, "UTF-8")
+        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:generateContent")
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = connectTimeoutMs
+            readTimeout = readTimeoutMs
+            useCaches = false
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Connection", "close")
+            setRequestProperty("x-goog-api-key", apiKey)
+        }
+
+        val payload = buildRestPayload(systemInstruction, contents, thinkingLevel)
+
+        try {
+            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(payload)
+                writer.flush()
+            }
+
+            val statusCode = connection.responseCode
+            if (statusCode !in 200..299) {
+                throw readHttpError(connection, statusCode)
+            }
+
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            val text = extractDeltaText(body).trim()
+            if (text.isNotEmpty()) {
+                onChunk(text)
+            }
+            text
         } finally {
             connection.disconnect()
         }
