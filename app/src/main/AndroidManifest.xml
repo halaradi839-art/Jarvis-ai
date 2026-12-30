@@ -11,6 +11,10 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Android Telecom framework permission to register AI calling account -->
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <!-- Floating full-body screen buddy overlay across apps and home screen -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Required on Android 11+ to query SpeechRecognizer, TTS, and Phone services -->
     <queries>
@@ -58,6 +62,26 @@
                 <action android:name="android.telecom.ConnectionService" />
             </intent-filter>
         </service>
+
+        <!-- System-wide floating holographic full-body buddy overlay -->
+        <service
+            android:name=".buddy.BuddyOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-enabled floating holographic AI companion overlay across apps and home screen" />
+        </service>
+
+        <!-- Full-body holographic companion shown over the Android lockscreen -->
+        <activity
+            android:name=".buddy.LockscreenBuddyActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:theme="@style/Theme.MyApplication"
+            android:turnScreenOn="true" />
     </application>
 
 </manifest>

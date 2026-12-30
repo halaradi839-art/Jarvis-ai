@@ -2,8 +2,13 @@ package com.example.ui
 
 import android.app.Application
 import android.util.Log
+import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.buddy.BuddyOverlayService
+import com.example.buddy.BuddyOverlayState
+import com.example.buddy.BuddySize
+import com.example.buddy.BuddyStyle
 import com.example.core.ApiKeyStore
 import com.example.core.AppCheckStatus
 import com.example.core.CustomApiConfig
@@ -827,7 +832,46 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updateHudTheme(theme: HudTheme) {
         callAlertHelper.pulseClick(settings.value.hapticsEnabled)
-        viewModelScope.launch { preferences.updateHudTheme(theme) }
+        viewModelScope.launch {
+            preferences.updateHudTheme(theme)
+            syncRunningBuddyOverlay(themeOverride = theme)
+        }
+    }
+
+    fun updateBuddyStyle(style: BuddyStyle) {
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+        viewModelScope.launch {
+            preferences.updateBuddyStyle(style)
+            syncRunningBuddyOverlay(styleOverride = style)
+        }
+    }
+
+    fun updateBuddySize(size: BuddySize) {
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+        viewModelScope.launch {
+            preferences.updateBuddySize(size)
+            syncRunningBuddyOverlay(sizeOverride = size)
+        }
+    }
+
+    private fun syncRunningBuddyOverlay(
+        styleOverride: BuddyStyle? = null,
+        sizeOverride: BuddySize? = null,
+        themeOverride: HudTheme? = null,
+        personaOverride: AiPersona? = null
+    ) {
+        if (!BuddyOverlayState.isRunning.value) return
+        val s = settings.value
+        val resolvedTheme = themeOverride ?: s.hudTheme
+        val resolvedPersona = personaOverride ?: s.aiPersona
+        BuddyOverlayService.startOrUpdate(
+            context = getApplication(),
+            style = styleOverride ?: s.buddyStyle,
+            size = sizeOverride ?: s.buddySize,
+            accentColor = resolvedTheme.primary.toArgb(),
+            personaName = resolvedPersona.displayName,
+            isUpdateOnly = true
+        )
     }
 
     fun updateTtsRate(rate: Float) {
@@ -854,6 +898,10 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         callAlertHelper.pulseClick(settings.value.hapticsEnabled)
         viewModelScope.launch {
             preferences.selectPersona(persona)
+            syncRunningBuddyOverlay(
+                themeOverride = persona.defaultTheme,
+                personaOverride = persona
+            )
             voiceEngine.updateVoiceTuning(
                 rate = persona.defaultRate,
                 pitch = persona.defaultPitch,

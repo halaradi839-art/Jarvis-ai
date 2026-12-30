@@ -64,6 +64,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.ui.platform.LocalContext
 import com.example.BuildConfig
 import com.example.R
+import com.example.buddy.BuddySettingsCard
+import com.example.buddy.BuddySize
+import com.example.buddy.BuddyStyle
 import com.example.core.AppCheckStatus
 import com.example.core.CustomApiConfig
 import com.example.data.AiPersona
@@ -86,6 +89,9 @@ fun SettingsScreen(
     onUpdateUserName: (String) -> Unit,
     onUpdatePhoneNumber: (String) -> Unit,
     onUpdateHudTheme: (HudTheme) -> Unit,
+    onUpdateBuddyStyle: (BuddyStyle) -> Unit,
+    onUpdateBuddySize: (BuddySize) -> Unit,
+    onRequestNotifications: () -> Unit,
     onSelectPersona: (AiPersona) -> Unit,
     onPreviewVoice: (AiPersona) -> Unit,
     onUpdateTtsRate: (Float) -> Unit,
@@ -270,6 +276,16 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            // Full-body Floating Screen Buddy & Lockscreen Companion Card
+            BuddySettingsCard(
+                buddyStyle = settings.buddyStyle,
+                buddySize = settings.buddySize,
+                personaName = settings.aiPersona.displayName,
+                onStyleChange = onUpdateBuddyStyle,
+                onSizeChange = onUpdateBuddySize,
+                onBeforeStartOverlay = onRequestNotifications
+            )
 
             // AI Persona Roster Card
             HudGlassCard(

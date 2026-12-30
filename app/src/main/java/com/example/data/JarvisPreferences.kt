@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.buddy.BuddySize
+import com.example.buddy.BuddyStyle
 import com.example.ui.theme.HudTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -25,7 +27,9 @@ data class UserSettings(
     val handsFreeCallLoop: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val hudTheme: HudTheme = HudTheme.CYAN,
-    val aiPersona: AiPersona = AiPersona.JARVIS
+    val aiPersona: AiPersona = AiPersona.JARVIS,
+    val buddyStyle: BuddyStyle = BuddyStyle.DUO,
+    val buddySize: BuddySize = BuddySize.MEDIUM
 )
 
 class JarvisPreferences(private val context: Context) {
@@ -40,6 +44,8 @@ class JarvisPreferences(private val context: Context) {
         val HAPTICS_ENABLED = booleanPreferencesKey("haptics_enabled")
         val HUD_THEME = stringPreferencesKey("hud_theme")
         val AI_PERSONA = stringPreferencesKey("ai_persona")
+        val BUDDY_STYLE = stringPreferencesKey("buddy_style")
+        val BUDDY_SIZE = stringPreferencesKey("buddy_size")
     }
 
     val settingsFlow: Flow<UserSettings> = context.jarvisDataStore.data.map { prefs ->
@@ -55,7 +61,9 @@ class JarvisPreferences(private val context: Context) {
             handsFreeCallLoop = prefs[Keys.HANDS_FREE_CALL_LOOP] ?: true,
             hapticsEnabled = prefs[Keys.HAPTICS_ENABLED] ?: true,
             hudTheme = hudTheme,
-            aiPersona = persona
+            aiPersona = persona,
+            buddyStyle = BuddyStyle.fromName(prefs[Keys.BUDDY_STYLE]),
+            buddySize = BuddySize.fromName(prefs[Keys.BUDDY_SIZE])
         )
     }
 
@@ -89,6 +97,14 @@ class JarvisPreferences(private val context: Context) {
 
     suspend fun updateHudTheme(theme: HudTheme) {
         context.jarvisDataStore.edit { it[Keys.HUD_THEME] = theme.name }
+    }
+
+    suspend fun updateBuddyStyle(style: BuddyStyle) {
+        context.jarvisDataStore.edit { it[Keys.BUDDY_STYLE] = style.name }
+    }
+
+    suspend fun updateBuddySize(size: BuddySize) {
+        context.jarvisDataStore.edit { it[Keys.BUDDY_SIZE] = size.name }
     }
 
     suspend fun selectPersona(persona: AiPersona) {

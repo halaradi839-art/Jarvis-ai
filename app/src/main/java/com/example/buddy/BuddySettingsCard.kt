@@ -1,0 +1,338 @@
+package com.example.buddy
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.components.HudGlassCard
+import com.example.ui.theme.LocalHudColors
+import com.example.ui.theme.SignalEmerald
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.VoidBlack
+
+@Composable
+fun BuddySettingsCard(
+    buddyStyle: BuddyStyle,
+    buddySize: BuddySize,
+    personaName: String,
+    onStyleChange: (BuddyStyle) -> Unit,
+    onSizeChange: (BuddySize) -> Unit,
+    onBeforeStartOverlay: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val hudColors = LocalHudColors.current
+    val accentArgb = hudColors.primary.toArgb()
+    val isOverlayRunning by BuddyOverlayState.isRunning.collectAsStateWithLifecycle()
+    var hasOverlayPermission by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+
+    LifecycleResumeEffect(Unit) {
+        hasOverlayPermission = Settings.canDrawOverlays(context)
+        onPauseOrDispose {}
+    }
+
+    HudGlassCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .widthIn(max = 600.dp),
+        borderColor = if (isOverlayRunning) SignalEmerald.copy(alpha = 0.65f) else hudColors.hairlineBorder
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "SCREEN BUDDY (FULL BODY)",
+                style = MaterialTheme.typography.labelLarge,
+                color = if (isOverlayRunning) SignalEmerald else hudColors.primary
+            )
+            Text(
+                text = if (isOverlayRunning) "ACTIVE" else if (hasOverlayPermission) "READY" else "NEEDS PERMISSION",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (isOverlayRunning) SignalEmerald else TextMuted
+            )
+        }
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = "Animated full-body holographic buddy you can drag over all apps and your home screen.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextSecondary
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Live animated full-body preview stage
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(210.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            VoidBlack.copy(alpha = 0.85f),
+                            hudColors.primary.copy(alpha = 0.14f),
+                            VoidBlack.copy(alpha = 0.9f)
+                        )
+                    )
+                )
+                .border(1.dp, hudColors.hairlineBorder, RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    BuddyOverlayView(
+                        context = ctx,
+                        buddyStyle = buddyStyle,
+                        accentColor = accentArgb,
+                        showCloseChip = false,
+                        interactive = true,
+                        onTapBuddy = { /* Wave boost handled inside view */ }
+                    )
+                },
+                update = { view ->
+                    view.buddyStyle = buddyStyle
+                    view.accentColor = accentArgb
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(200.dp)
+                    .testTag("buddy_live_preview")
+            )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "CHARACTER STYLE",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            BuddyStyle.entries.forEach { style ->
+                val selected = style == buddyStyle
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (selected) hudColors.primary.copy(alpha = 0.2f)
+                            else VoidBlack.copy(alpha = 0.45f)
+                        )
+                        .border(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) hudColors.primary else hudColors.hairlineBorder,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { onStyleChange(style) }
+                        .padding(horizontal = 8.dp, vertical = 12.dp)
+                        .testTag("buddy_style_${style.name.lowercase()}")
+                ) {
+                    Text(
+                        text = style.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) hudColors.primaryGlow else TextPrimary,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = style.subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextMuted,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "FLOATING SIZE",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            BuddySize.entries.forEach { size ->
+                val selected = size == buddySize
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(
+                            if (selected) hudColors.primary.copy(alpha = 0.2f)
+                            else VoidBlack.copy(alpha = 0.45f)
+                        )
+                        .border(
+                            width = if (selected) 1.5.dp else 1.dp,
+                            color = if (selected) hudColors.primary else hudColors.hairlineBorder,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable { onSizeChange(size) }
+                        .padding(vertical = 14.dp)
+                        .testTag("buddy_size_${size.name.lowercase()}")
+                ) {
+                    Text(
+                        text = size.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (selected) hudColors.primaryGlow else TextPrimary
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Button(
+            onClick = {
+                if (isOverlayRunning) {
+                    BuddyOverlayService.stop(context)
+                } else if (!Settings.canDrawOverlays(context)) {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    runCatching { context.startActivity(intent) }.onFailure {
+                        Toast.makeText(
+                            context,
+                            "Enable 'Display over other apps' for Jarvis AI in Android Settings.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    Toast.makeText(
+                        context,
+                        "Allow 'Display over other apps', then return and tap Show Over All Apps.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                } else {
+                    onBeforeStartOverlay()
+                    BuddyOverlayService.startOrUpdate(
+                        context = context,
+                        style = buddyStyle,
+                        size = buddySize,
+                        accentColor = accentArgb,
+                        personaName = personaName
+                    )
+                }
+            },
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (isOverlayRunning) SignalEmerald.copy(alpha = 0.18f) else hudColors.primary,
+                contentColor = if (isOverlayRunning) SignalEmerald else VoidBlack
+            ),
+            border = if (isOverlayRunning) BorderStroke(1.dp, SignalEmerald.copy(alpha = 0.7f)) else null,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("toggle_screen_buddy_button")
+        ) {
+            Icon(
+                imageVector = if (isOverlayRunning) Icons.Filled.VisibilityOff else Icons.Filled.OpenInNew,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = when {
+                    isOverlayRunning -> "HIDE BUDDY"
+                    hasOverlayPermission -> "SHOW OVER ALL APPS"
+                    else -> "ALLOW & SHOW OVER ALL APPS"
+                },
+                style = MaterialTheme.typography.labelLarge
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = {
+                context.startActivity(
+                    LockscreenBuddyActivity.createIntent(
+                        context = context,
+                        style = buddyStyle,
+                        accentColor = accentArgb,
+                        personaName = personaName
+                    )
+                )
+            },
+            border = BorderStroke(1.dp, hudColors.primary.copy(alpha = 0.55f)),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .testTag("preview_lockscreen_buddy_button")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Lock,
+                contentDescription = null,
+                tint = hudColors.primaryGlow,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = "PREVIEW LOCKSCREEN BUDDY",
+                style = MaterialTheme.typography.labelLarge,
+                color = hudColors.primaryGlow
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "Android blocks passive overlays over the secure lockscreen, so use the Lockscreen View notification action there.",
+            style = MaterialTheme.typography.bodySmall,
+            color = TextMuted
+        )
+    }
+}
