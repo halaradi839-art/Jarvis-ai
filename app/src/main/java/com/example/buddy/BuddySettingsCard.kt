@@ -109,30 +109,38 @@ fun BuddySettingsCard(
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Dynamic pixel-art full-body buddy you can float over all apps and your home screen. Pick any armor below — including King in Black.",
+            text = "Hi-bit realistic pixel-art full-body buddy for all apps and home screen. Includes Mark L Nano, King in Black, Cosmic God, and Emperor Stark.",
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary
         )
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Live animated pixel-art stage
+        // Live animated hi-bit pixel-art stage
+        val stageColors = when {
+            buddySuit.isSymbiote -> listOf(Color(0xFF0A0A0F), Color(0xFF20202D), Color(0xFF09090D))
+            buddySuit.isCosmic -> listOf(Color(0xFF100C28), Color(0xFF281D56), Color(0xFF0C091F))
+            buddySuit.isEmperor -> listOf(Color(0xFF241016), Color(0xFF421C26), Color(0xFF180A0F))
+            else -> listOf(Color(0xFF2C3B47), Color(0xFF4F6676), Color(0xFF27343F))
+        }
+        val badgeColor = when {
+            buddySuit.isSymbiote -> Color.White
+            buddySuit.isCosmic -> Color(buddySuit.trimHi)
+            buddySuit.isEmperor -> Color(buddySuit.primaryHi)
+            else -> Color(buddySuit.coreGlow)
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(232.dp)
+                .height(264.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(
-                    Brush.verticalGradient(
-                        colors = if (buddySuit.isSymbiote) {
-                            listOf(Color(0xFF0A0A0F), Color(0xFF20202D), Color(0xFF09090D))
-                        } else {
-                            listOf(Color(0xFF2C3B47), Color(0xFF4F6676), Color(0xFF27343F))
-                        }
-                    )
-                )
+                .background(Brush.verticalGradient(colors = stageColors))
                 .border(
                     width = 1.dp,
-                    color = if (buddySuit.isSymbiote) Color.White.copy(alpha = 0.35f) else hudColors.hairlineBorder,
+                    color = if (buddySuit.isSymbiote || buddySuit.isCosmic || buddySuit.isEmperor) {
+                        badgeColor.copy(alpha = 0.42f)
+                    } else {
+                        hudColors.hairlineBorder
+                    },
                     shape = RoundedCornerShape(16.dp)
                 ),
             contentAlignment = Alignment.Center
@@ -155,7 +163,7 @@ fun BuddySettingsCard(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(220.dp)
+                    .height(254.dp)
                     .testTag("buddy_live_preview")
             )
 
@@ -165,10 +173,10 @@ fun BuddySettingsCard(
                     .align(Alignment.TopStart)
                     .padding(10.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(VoidBlack.copy(alpha = 0.72f))
+                    .background(VoidBlack.copy(alpha = 0.74f))
                     .border(
                         1.dp,
-                        if (buddySuit.isSymbiote) Color.White.copy(alpha = 0.6f) else Color(buddySuit.coreGlow).copy(alpha = 0.65f),
+                        badgeColor.copy(alpha = 0.65f),
                         RoundedCornerShape(999.dp)
                     )
                     .padding(horizontal = 10.dp, vertical = 4.dp)
@@ -176,7 +184,7 @@ fun BuddySettingsCard(
                 Text(
                     text = buddySuit.displayName.uppercase(),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (buddySuit.isSymbiote) Color.White else Color(buddySuit.coreGlow)
+                    color = badgeColor
                 )
             }
         }
@@ -404,7 +412,12 @@ fun SuitMenuGrid(
             ) {
                 pair.forEach { suit ->
                     val selected = suit == selectedSuit
-                    val accent = if (suit.isSymbiote) Color.White else Color(suit.coreGlow)
+                    val accent = when {
+                        suit.isSymbiote -> Color.White
+                        suit.isCosmic -> Color(suit.trimHi)
+                        suit.isEmperor -> Color(suit.primaryHi)
+                        else -> Color(suit.coreGlow)
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -413,6 +426,8 @@ fun SuitMenuGrid(
                             .background(
                                 when {
                                     selected && suit.isSymbiote -> Color(0xFF1A1A26)
+                                    selected && suit.isCosmic -> Color(0xFF1D163C)
+                                    selected && suit.isEmperor -> Color(0xFF31141E)
                                     selected -> Color(suit.primaryDark).copy(alpha = 0.55f)
                                     else -> VoidBlack.copy(alpha = 0.55f)
                                 }
@@ -428,11 +443,15 @@ fun SuitMenuGrid(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(width = 48.dp, height = 62.dp)
+                                .size(width = 50.dp, height = 66.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(
-                                    if (suit.isSymbiote) Color(0xFF0A0A10)
-                                    else Color(0xFF334452)
+                                    when {
+                                        suit.isSymbiote -> Color(0xFF0A0A10)
+                                        suit.isCosmic -> Color(0xFF120E2C)
+                                        suit.isEmperor -> Color(0xFF221016)
+                                        else -> Color(0xFF334452)
+                                    }
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
@@ -452,7 +471,7 @@ fun SuitMenuGrid(
                                     view.buddySuit = suit
                                     view.invalidate()
                                 },
-                                modifier = Modifier.size(width = 46.dp, height = 60.dp)
+                                modifier = Modifier.size(width = 48.dp, height = 64.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(8.dp))

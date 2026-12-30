@@ -7,19 +7,25 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Crisp retro pixel-art sprite renderer inspired by dynamic floating heroic armor sprites.
- * Renders onto a low-res logical pixel grid (48x64) with an automatic 4-neighbor dark outline
- * pass, then blits using nearest-neighbor scaling (isFilterBitmap = false) so every pixel
- * stays razor-sharp in the floating overlay, lockscreen view, Settings preview, and Suit Menu.
+ * High-detail 72x96 hi-bit pixel-art sprite renderer with realistic heroic anatomy,
+ * multi-step metallic specular shading, crisp automatic 4-neighbor comic outlines,
+ * and nearest-neighbor scaling (isFilterBitmap = false) so every pixel stays razor-sharp.
+ *
+ * Special suit overlays rendered directly in pixel art:
+ * - King in Black: obsidian symbiote dragon crest, dark crown horns & animated shadow tendrils
+ * - Cosmic God: radiant floating celestial halo, animated starfield armor pixels & cosmic sparks
+ * - Mark L Nano: glowing micro-seam nanotech energy veins & sleek floating nano-wing thrusters
+ * - Emperor Stark: floating golden sovereign crown & billowing royal crimson-gold cape
  */
 class PixelArmorRenderer {
 
-    private val spriteW = 48
-    private val spriteH = 64
+    private val spriteW = 72
+    private val spriteH = 96
 
     private val pixelBuffer = IntArray(spriteW * spriteH)
     private val outlineBuffer = IntArray(spriteW * spriteH)
@@ -54,17 +60,17 @@ class PixelArmorRenderer {
         when (style) {
             BuddyStyle.EXO_MECH -> {
                 val frameStep = (timeSec * 8f).toInt()
-                val bobPx = (sin(timeSec * 2.8f) * height * 0.022f)
+                val bobPx = sin(timeSec * 2.6f) * height * 0.018f
                 if (showShadow) {
-                    drawPixelShadow(canvas, width * 0.48f, height * 0.90f, width * 0.30f, height * 0.038f, suit)
+                    drawGroundShadow(canvas, width * 0.47f, height * 0.91f, width * 0.28f, height * 0.036f, suit)
                 }
                 renderArmorSprite(suit = suit, frameStep = frameStep, waveBoost = waveBoost)
-                val targetW = width * 0.92f
+                val targetW = width * 0.94f
                 val targetH = targetW * (spriteH.toFloat() / spriteW.toFloat())
-                val drawH = targetH.coerceAtMost(height * 0.88f)
+                val drawH = targetH.coerceAtMost(height * 0.90f)
                 val drawW = drawH * (spriteW.toFloat() / spriteH.toFloat())
                 val left = (width - drawW) * 0.5f
-                val top = height * 0.88f - drawH + bobPx
+                val top = height * 0.89f - drawH + bobPx
                 dstRect.set(left, top, left + drawW, top + drawH)
                 drawAuraGlow(canvas, dstRect, suit, timeSec)
                 canvas.drawBitmap(bitmap, srcRect, dstRect, pixelPaint)
@@ -72,38 +78,38 @@ class PixelArmorRenderer {
 
             BuddyStyle.INVENTOR -> {
                 val frameStep = (timeSec * 6f).toInt()
-                val bobPx = (sin(timeSec * 2.4f) * height * 0.016f)
+                val bobPx = sin(timeSec * 2.3f) * height * 0.014f
                 if (showShadow) {
-                    drawPixelShadow(canvas, width * 0.50f, height * 0.90f, width * 0.25f, height * 0.034f, suit)
+                    drawGroundShadow(canvas, width * 0.50f, height * 0.91f, width * 0.23f, height * 0.032f, suit)
                 }
                 renderInventorSprite(suit = suit, frameStep = frameStep)
-                val targetW = width * 0.88f
+                val targetW = width * 0.90f
                 val targetH = targetW * (spriteH.toFloat() / spriteW.toFloat())
-                val drawH = targetH.coerceAtMost(height * 0.86f)
+                val drawH = targetH.coerceAtMost(height * 0.88f)
                 val drawW = drawH * (spriteW.toFloat() / spriteH.toFloat())
                 val left = (width - drawW) * 0.5f
-                val top = height * 0.88f - drawH + bobPx
+                val top = height * 0.89f - drawH + bobPx
                 dstRect.set(left, top, left + drawW, top + drawH)
                 canvas.drawBitmap(bitmap, srcRect, dstRect, pixelPaint)
             }
 
             BuddyStyle.DUO -> {
                 val frameStep = (timeSec * 8f).toInt()
-                val bobA = sin(timeSec * 2.8f) * height * 0.020f
-                val bobB = sin(timeSec * 2.4f + 1.4f) * height * 0.015f
+                val bobA = sin(timeSec * 2.6f) * height * 0.016f
+                val bobB = sin(timeSec * 2.3f + 1.3f) * height * 0.013f
                 if (showShadow) {
-                    drawPixelShadow(canvas, width * 0.30f, height * 0.90f, width * 0.20f, height * 0.030f, suit)
-                    drawPixelShadow(canvas, width * 0.72f, height * 0.90f, width * 0.17f, height * 0.028f, suit)
+                    drawGroundShadow(canvas, width * 0.30f, height * 0.91f, width * 0.19f, height * 0.028f, suit)
+                    drawGroundShadow(canvas, width * 0.72f, height * 0.91f, width * 0.16f, height * 0.026f, suit)
                 }
-                val eachH = (height * 0.78f).coerceAtMost(width * 0.56f * (spriteH.toFloat() / spriteW.toFloat()))
+                val eachH = (height * 0.80f).coerceAtMost(width * 0.58f * (spriteH.toFloat() / spriteW.toFloat()))
                 val eachW = eachH * (spriteW.toFloat() / spriteH.toFloat())
 
                 renderArmorSprite(suit = suit, frameStep = frameStep, waveBoost = waveBoost)
                 dstRect.set(
                     width * 0.30f - eachW * 0.5f,
-                    height * 0.88f - eachH + bobA,
+                    height * 0.89f - eachH + bobA,
                     width * 0.30f + eachW * 0.5f,
-                    height * 0.88f + bobA
+                    height * 0.89f + bobA
                 )
                 drawAuraGlow(canvas, dstRect, suit, timeSec)
                 canvas.drawBitmap(bitmap, srcRect, dstRect, pixelPaint)
@@ -111,16 +117,16 @@ class PixelArmorRenderer {
                 renderInventorSprite(suit = suit, frameStep = frameStep)
                 dstRect.set(
                     width * 0.72f - eachW * 0.5f,
-                    height * 0.88f - eachH + bobB,
+                    height * 0.89f - eachH + bobB,
                     width * 0.72f + eachW * 0.5f,
-                    height * 0.88f + bobB
+                    height * 0.89f + bobB
                 )
                 canvas.drawBitmap(bitmap, srcRect, dstRect, pixelPaint)
             }
         }
 
         if (showCloseChip) {
-            val r = (width.coerceAtMost(height) * 0.085f).coerceIn(12f, 20f)
+            val r = (width.coerceAtMost(height) * 0.082f).coerceIn(12f, 20f)
             val cx = width - r - 6f
             val cy = r + 6f
             fxPaint.color = Color.argb(215, 12, 16, 26)
@@ -136,7 +142,7 @@ class PixelArmorRenderer {
         }
     }
 
-    private fun drawPixelShadow(
+    private fun drawGroundShadow(
         canvas: Canvas,
         cx: Float,
         cy: Float,
@@ -144,32 +150,44 @@ class PixelArmorRenderer {
         ry: Float,
         suit: BuddySuit
     ) {
-        fxPaint.color = if (suit.isSymbiote) Color.argb(120, 0, 0, 0) else Color.argb(95, 20, 28, 48)
+        fxPaint.color = when {
+            suit.isSymbiote -> Color.argb(135, 0, 0, 0)
+            suit.isCosmic -> Color.argb(105, 18, 12, 52)
+            suit.isEmperor -> Color.argb(105, 36, 14, 22)
+            else -> Color.argb(95, 20, 28, 48)
+        }
         dstRect.set(cx - rx, cy - ry, cx + rx, cy + ry)
         canvas.drawOval(dstRect, fxPaint)
-        fxPaint.color = if (suit.isSymbiote) Color.argb(70, 210, 216, 240) else Color.argb(45, Color.red(suit.coreGlow), Color.green(suit.coreGlow), Color.blue(suit.coreGlow))
-        dstRect.set(cx - rx * 0.55f, cy - ry * 0.55f, cx + rx * 0.55f, cy + ry * 0.55f)
+        val gc = suit.coreGlow
+        fxPaint.color = Color.argb(50, Color.red(gc), Color.green(gc), Color.blue(gc))
+        dstRect.set(cx - rx * 0.56f, cy - ry * 0.55f, cx + rx * 0.56f, cy + ry * 0.55f)
         canvas.drawOval(dstRect, fxPaint)
     }
 
     private fun drawAuraGlow(canvas: Canvas, rect: RectF, suit: BuddySuit, timeSec: Float) {
-        val pulse = 0.72f + 0.28f * sin(timeSec * 5f)
+        val pulse = 0.78f + 0.22f * sin(timeSec * 4.8f)
         val px = rect.width() / spriteW
         val py = rect.height() / spriteH
+        val gc = suit.coreGlow
+
+        // Subtle celestial aura behind Cosmic God / Emperor Stark
+        if (suit.isCosmic) {
+            fxPaint.color = Color.argb(46, 146, 118, 255)
+            canvas.drawCircle(rect.left + 32f * px, rect.top + 22f * py, rect.width() * 0.34f * pulse, fxPaint)
+            fxPaint.color = Color.argb(36, 255, 232, 148)
+            canvas.drawCircle(rect.left + 32f * px, rect.top + 16f * py, rect.width() * 0.24f * pulse, fxPaint)
+        } else if (suit.isEmperor) {
+            fxPaint.color = Color.argb(38, 255, 198, 78)
+            canvas.drawCircle(rect.left + 32f * px, rect.top + 18f * py, rect.width() * 0.26f * pulse, fxPaint)
+        }
 
         // Chest core subtle bloom
-        val coreX = rect.left + 21.5f * px
-        val coreY = rect.top + 21.5f * py
-        val cR = rect.width() * 0.20f * pulse
-        val gc = suit.coreGlow
-        fxPaint.color = Color.argb((if (suit.isSymbiote) 42 else 56), Color.red(gc), Color.green(gc), Color.blue(gc))
-        canvas.drawCircle(coreX, coreY, cR, fxPaint)
+        fxPaint.color = Color.argb(if (suit.isSymbiote) 42 else 58, Color.red(gc), Color.green(gc), Color.blue(gc))
+        canvas.drawCircle(rect.left + 32f * px, rect.top + 31.5f * py, rect.width() * 0.16f * pulse, fxPaint)
 
-        // Extended right palm repulsor bloom
-        val palmX = rect.left + 39.5f * px
-        val palmY = rect.top + 21.5f * py
-        fxPaint.color = Color.argb(52, Color.red(gc), Color.green(gc), Color.blue(gc))
-        canvas.drawCircle(palmX, palmY, rect.width() * 0.14f * pulse, fxPaint)
+        // Extended palm repulsor bloom
+        fxPaint.color = Color.argb(56, Color.red(gc), Color.green(gc), Color.blue(gc))
+        canvas.drawCircle(rect.left + 60f * px, rect.top + 30.5f * py, rect.width() * 0.13f * pulse, fxPaint)
     }
 
     // ---- Low-level pixel raster primitives ----
@@ -205,7 +223,7 @@ class PixelArmorRenderer {
                 for (x in ix0..ix1) {
                     val dx = x - fx
                     val dy = y - fy
-                    if (dx * dx + dy * dy <= r * r + 0.15f) {
+                    if (dx * dx + dy * dy <= r * r + 0.18f) {
                         px(x, y, color)
                     }
                 }
@@ -227,6 +245,28 @@ class PixelArmorRenderer {
                 }
             }
         }
+    }
+
+    private fun taperLimb(
+        x0: Int, y0: Int, r0: Float,
+        x1: Int, y1: Int, r1: Float,
+        color: Int
+    ) {
+        val steps = maxOf(abs(x1 - x0), abs(y1 - y0)).coerceAtLeast(1)
+        for (i in 0..steps) {
+            val t = i.toFloat() / steps
+            val fx = x0 + (x1 - x0) * t
+            val fy = y0 + (y1 - y0) * t
+            val r = r0 + (r1 - r0) * t
+            oval(fx, fy, r, r, color)
+        }
+    }
+
+    private fun blend(a: Int, b: Int, ratio: Float): Int {
+        val r = (Color.red(a) * (1f - ratio) + Color.red(b) * ratio).toInt().coerceIn(0, 255)
+        val g = (Color.green(a) * (1f - ratio) + Color.green(b) * ratio).toInt().coerceIn(0, 255)
+        val bl = (Color.blue(a) * (1f - ratio) + Color.blue(b) * ratio).toInt().coerceIn(0, 255)
+        return Color.rgb(r, g, bl)
     }
 
     private fun applyOutlineAndFlush(outlineColor: Int) {
@@ -253,12 +293,9 @@ class PixelArmorRenderer {
     }
 
     /**
-     * Sculpted dynamic mid-air pixel-art armored hero sprite:
-     * - Left leg extended downward in graceful flight hover
-     * - Right leg bent upward heroically at the knee
-     * - Left arm down in armored power fist
-     * - Right arm extended out with glowing palm repulsor
-     * - King in Black adds jagged bone-white dragon/crest emblem, crown ridges & floating tendrils!
+     * Realistic 7.5-head athletic heroic proportions rendered in crisp 72x96 hi-bit pixel art.
+     * Supports dynamic back layers (cape, halo, nano-wings, symbiote tendrils) plus anatomical
+     * multi-ramp metallic shading & specular glints.
      */
     private fun renderArmorSprite(suit: BuddySuit, frameStep: Int, waveBoost: Float) {
         clearGrid()
@@ -266,326 +303,454 @@ class PixelArmorRenderer {
         val pH = suit.primaryHi
         val pM = suit.primaryMid
         val pD = suit.primaryDark
+        val pSpec = blend(pH, Color.WHITE, 0.42f)
         val tH = suit.trimHi
         val tM = suit.trimMid
         val tD = suit.trimDark
+        val tSpec = blend(tH, Color.WHITE, 0.45f)
         val uD = suit.underDark
         val uM = suit.underMid
         val cw = suit.coreWhite
         val cg = suit.coreGlow
         val flicker = frameStep % 2
-        val altWave = if (waveBoost > 0.1f) -2 else 0
+        val altWave = if (waveBoost > 0.1f) -3 else 0
 
-        // Symbiote floating shadow tendrils behind back for King in Black
-        if (suit.isSymbiote) {
-            val s = if (flicker == 0) 0 else 1
-            // Left curling tendril
-            line(14, 18, 8, 12 - s, 2.2f, pD)
-            line(8, 12 - s, 5, 16 + s, 1.8f, pM)
-            px(4, 18 + s, pD)
-            // Right curling tendril
-            line(26, 17, 32, 9 + s, 2.0f, pD)
-            line(32, 9 + s, 35, 12, 1.5f, tM)
-            // Lower waist trailing wisps
-            line(17, 34, 12, 41 + s, 1.8f, pD)
-            line(25, 34, 29, 43 - s, 1.6f, pD)
+        // ---- 0. Back Attachments (Cape / Halo / Nano Wings / Symbiote Tendrils) ----
+        if (suit.isEmperor) {
+            // Billowing royal crimson & gold imperial cape draped behind torso & legs
+            val sway = if (flicker == 0) 0 else 2
+            for (y in 24..72) {
+                val t = (y - 24) / 48f
+                val leftEdge = (21 - t * 14 + sin(t * 4.5f + sway * 0.4f) * 2.2f).roundToInt()
+                val rightEdge = (38 + t * 5 + sin(t * 3.8f) * 1.6f).roundToInt()
+                for (x in leftEdge..rightEdge) {
+                    val shade = when {
+                        x == leftEdge || x == leftEdge + 1 -> tH // golden trim hem on outer edge
+                        x == rightEdge -> pD
+                        y > 68 && (x + y) % 3 == 0 -> tM
+                        x < leftEdge + 5 -> tM
+                        (x + y / 4) % 5 == 0 -> tD
+                        else -> tM
+                    }
+                    px(x, y, shade)
+                }
+            }
+            // Gold shoulder cloak clasp chains
+            line(21, 25, 29, 28, 1.5f, pH)
+            line(39, 25, 34, 28, 1.5f, pH)
         }
 
-        // ---- 1. Boot Hover Plasma Jets ----
+        if (suit.isCosmic) {
+            // Radiant floating celestial halo ring behind head & shoulders
+            val haloCx = 31.5f
+            val haloCy = 16.5f
+            val haloR = 14.5f
+            for (deg in 0 until 360 step 3) {
+                val rad = Math.toRadians(deg.toDouble())
+                val hx = (haloCx + cos(rad) * haloR).roundToInt()
+                val hy = (haloCy + sin(rad) * (haloR * 0.92f)).roundToInt()
+                val col = when {
+                    (deg + frameStep * 15) % 45 < 10 -> cw
+                    deg % 20 < 10 -> tH
+                    else -> tM
+                }
+                px(hx, hy, col)
+                if (deg % 30 == 0) {
+                    // Sunburst notch spike along halo
+                    val sx = (haloCx + cos(rad) * (haloR + 2.4f)).roundToInt()
+                    val sy = (haloCy + sin(rad) * ((haloR + 2.4f) * 0.92f)).roundToInt()
+                    px(sx, sy, if (flicker == 0) tH else cw)
+                }
+            }
+            // Orbiting tiny cosmic star pixels
+            val s = flicker
+            px(10, 14 + s, cw); px(52, 12 - s, tH); px(14, 34 - s, cg); px(54, 48 + s, cw)
+        }
+
+        if (suit.isNanotech) {
+            // Sleek sweptback Mark L nanotech dorsal micro-wing fins
+            line(23, 25, 11, 14, 2.2f, pD)
+            line(22, 24, 12, 15, 1.4f, pM)
+            px(12, 15, cg); px(15, 18, cg); px(18, 21, cg)
+            line(38, 24, 49, 13, 2.2f, pD)
+            line(39, 23, 48, 14, 1.4f, pM)
+            px(48, 14, cg); px(45, 17, cg); px(42, 20, cg)
+        }
+
+        if (suit.isSymbiote) {
+            // Animated curling obsidian & silver symbiote tendrils behind shoulders & hips
+            val s = if (flicker == 0) 0 else 2
+            line(20, 26, 10, 17 - s, 2.6f, pD)
+            line(10, 17 - s, 6, 22 + s, 2.0f, pM)
+            px(5, 24 + s, pD); px(8, 15 - s, tM)
+
+            line(39, 25, 48, 13 + s, 2.4f, pD)
+            line(48, 13 + s, 52, 17, 1.8f, pM)
+            px(53, 18, tM)
+
+            line(24, 52, 15, 62 + s, 2.2f, pD)
+            px(13, 64 + s, pM)
+            line(37, 50, 46, 60 - s, 2.0f, pD)
+            px(48, 62 - s, pD)
+        }
+
+        // ---- 1. Boot Thruster Plasma Jets ----
         if (flicker == 0) {
-            px(16, 59, cg); px(17, 60, cw); px(16, 61, cg)
-            px(27, 46, cg); px(28, 47, cw); px(27, 48, cg)
+            rect(23, 89, 25, 91, cg); px(24, 92, cw); px(24, 93, cg)
+            rect(41, 68, 43, 70, cg); px(42, 71, cw); px(42, 72, cg)
         } else {
-            px(16, 59, cw); px(17, 59, cg); px(16, 60, cg)
-            px(27, 46, cw); px(28, 47, cg)
+            rect(23, 89, 25, 90, cw); px(24, 91, cg); px(24, 92, cg)
+            rect(41, 68, 43, 69, cw); px(42, 70, cg)
         }
 
-        // ---- 2. Extended Left Leg (viewer left, pointing down) ----
-        // Thigh
-        line(18, 34, 15, 43, 6.2f, pD)
-        line(17, 34, 15, 42, 4.8f, pM)
-        line(16, 35, 15, 40, 2.4f, pH)
-        // Gold/trim thigh seam
-        line(19, 36, 18, 40, 2.0f, tM)
-        px(19, 35, tH)
-        // Knee guard
-        oval(15.5f, 43.5f, 2.8f, 2.6f, uD)
-        oval(15.5f, 43.0f, 2.0f, 1.8f, tM)
-        px(15, 42, tH)
-        // Shin greave (slightly arched forward)
-        line(15, 45, 16, 54, 5.4f, pD)
-        line(15, 45, 16, 53, 4.0f, pM)
-        line(14, 46, 15, 51, 2.0f, pH)
-        // Calf vent dark detail
-        px(18, 48, uD); px(18, 49, uD)
-        // Boot foot pointed down
-        line(16, 54, 17, 58, 4.4f, pD)
-        line(16, 54, 17, 57, 3.2f, pM)
-        px(15, 55, pH); px(17, 57, tM); px(16, 58, uD)
+        // ---- 2. Extended Left Leg (viewer left — realistic athletic thigh, knee, calf & boot) ----
+        // Quad / thigh tapering slightly toward knee
+        taperLimb(27, 50, 4.6f, 23, 64, 3.6f, pD)
+        taperLimb(26, 50, 3.8f, 22, 63, 2.9f, pM)
+        taperLimb(25, 51, 2.2f, 22, 60, 1.5f, pH)
+        px(24, 52, pSpec); px(23, 55, pSpec) // Metallic quad sheen
+        // Mechanical gold inner thigh armor panel
+        line(29, 53, 27, 61, 2.4f, tD)
+        line(29, 53, 27, 60, 1.6f, tM)
+        px(29, 53, tH)
+        // Patella knee joint + guard
+        oval(23.0f, 64.5f, 3.8f, 3.4f, uD)
+        oval(22.6f, 64.0f, 2.8f, 2.5f, tM)
+        px(22, 62, tH); px(21, 63, tSpec)
+        // Curved athletic calf/shin greave
+        taperLimb(22, 67, 3.5f, 24, 81, 2.6f, pD)
+        taperLimb(22, 67, 2.8f, 24, 80, 2.0f, pM)
+        taperLimb(21, 68, 1.6f, 22, 76, 1.1f, pH)
+        px(21, 69, pSpec)
+        // Calf rear contour + micro vent
+        oval(25.2f, 72.5f, 2.2f, 3.2f, pD)
+        px(26, 72, uD); px(26, 74, uD)
+        // Sleek ankle cuff & downward-angled armored boot
+        rect(22, 80, 26, 82, uD)
+        line(23, 81, 25, 81, 1.4f, tM)
+        taperLimb(23, 82, 2.8f, 24, 88, 2.2f, pD)
+        taperLimb(23, 82, 2.2f, 24, 87, 1.6f, pM)
+        px(22, 84, pH); px(24, 86, tM); px(25, 87, tH); px(23, 88, uD)
 
-        // ---- 3. Bent Right Leg (viewer right, knee raised heroically) ----
-        // Upper thigh angled right-up
-        line(23, 33, 28, 37, 6.0f, pD)
-        line(23, 32, 27, 36, 4.6f, pM)
-        line(24, 31, 27, 34, 2.4f, pH)
-        // Outer hip trim
-        px(24, 32, tM); px(25, 33, tH)
-        // Raised knee
-        oval(29.0f, 37.5f, 2.8f, 2.6f, pD)
-        oval(29.0f, 37.0f, 2.0f, 1.8f, tM)
-        px(29, 36, tH)
-        // Shin tucked down-back
-        line(29, 39, 26, 44, 4.8f, pD)
-        line(28, 39, 26, 43, 3.4f, pM)
-        line(28, 40, 27, 42, 1.5f, pH)
-        // Boot tucked back
-        line(26, 44, 28, 45, 3.8f, pD)
-        px(26, 44, pM); px(27, 45, tD); px(25, 45, uD)
+        // ---- 3. Bent Right Leg (viewer right — heroic raised bent knee) ----
+        // Thigh angled outward-right
+        taperLimb(35, 49, 4.5f, 44, 56, 3.5f, pD)
+        taperLimb(35, 48, 3.7f, 43, 55, 2.8f, pM)
+        taperLimb(36, 47, 2.0f, 42, 52, 1.4f, pH)
+        px(38, 48, pSpec); px(40, 50, pSpec)
+        // Gold hip-to-knee armor strip
+        line(36, 51, 41, 55, 2.0f, tM)
+        px(38, 52, tH)
+        // Raised knee cap
+        oval(44.2f, 56.2f, 3.6f, 3.4f, uD)
+        oval(44.0f, 55.6f, 2.6f, 2.4f, tM)
+        px(43, 54, tH); px(44, 54, tSpec)
+        // Tucked lower shin & calf
+        taperLimb(43, 58, 3.2f, 39, 67, 2.3f, pD)
+        taperLimb(42, 58, 2.4f, 39, 66, 1.7f, pM)
+        line(42, 59, 40, 64, 1.2f, pH)
+        // Rear tucked boot angled back
+        taperLimb(39, 66, 2.4f, 43, 68, 2.0f, pD)
+        px(40, 66, pM); px(42, 67, tM); px(43, 68, uD)
 
-        // ---- 4. Viewer-Left Arm (relaxed power fist down) ----
+        // ---- 4. Viewer-Left Arm (sculpted deltoid, bicep, forearm gauntlet, power fist) ----
         // Shoulder pauldron
-        oval(13.5f, 19.5f, 4.0f, 3.8f, pD)
-        oval(13.2f, 19.0f, 3.0f, 2.8f, pM)
-        px(12, 17, pH); px(13, 17, pH); px(11, 18, pH)
-        px(15, 20, tM); px(14, 21, tH)
-        // Bicep / trim band
-        line(12, 22, 10, 28, 4.8f, uD)
-        line(11, 23, 10, 27, 3.4f, tM)
-        px(11, 23, tH)
-        // Forearm gauntlet angled down-left
-        line(10, 28, 8, 35, 4.8f, pD)
-        line(10, 28, 8, 34, 3.6f, pM)
-        line(9, 29, 8, 33, 1.8f, pH)
-        px(9, 31, cg) // Wrist power pip
-        // Clenched armored fist
-        oval(8.2f, 36.2f, 2.6f, 2.4f, pD)
-        oval(8.0f, 35.8f, 1.8f, 1.6f, pM)
-        px(7, 35, pH); px(9, 37, uD); px(8, 37, tD)
+        oval(20.0f, 29.0f, 5.4f, 5.0f, pD)
+        oval(19.6f, 28.4f, 4.3f, 3.9f, pM)
+        oval(18.6f, 27.0f, 2.4f, 1.8f, pH)
+        px(17, 26, pSpec); px(18, 26, pSpec)
+        line(22, 31, 18, 33, 1.6f, tM); px(20, 32, tH)
+        // Bicep / tricep arm cylinder
+        taperLimb(18, 33, 3.6f, 14, 42, 3.0f, uD)
+        taperLimb(17, 33, 2.8f, 14, 41, 2.2f, tM)
+        line(16, 34, 14, 39, 1.4f, tH); px(16, 35, tSpec)
+        // Elbow mechanical joint
+        oval(14.0f, 42.2f, 2.8f, 2.6f, uD)
+        px(14, 42, uM)
+        // Forearm gauntlet tapering to wrist
+        taperLimb(14, 43, 3.3f, 11, 52, 2.4f, pD)
+        taperLimb(13, 43, 2.6f, 11, 51, 1.8f, pM)
+        line(12, 44, 10, 49, 1.3f, pH); px(11, 46, pSpec)
+        // Glowing forearm stabilizer node
+        px(12, 48, cg); px(13, 48, cw)
+        // Articulated clenched armored fist
+        oval(10.8f, 54.0f, 3.3f, 3.1f, pD)
+        oval(10.5f, 53.5f, 2.4f, 2.2f, pM)
+        px(9, 52, pH); px(10, 52, pSpec); px(12, 55, uD); px(11, 56, tD)
+        px(9, 55, tM); px(10, 55, pD)
 
-        // ---- 5. Pelvis / Waist / Segmented Ab Armor ----
-        rect(16, 29, 24, 34, uD)
-        line(17, 31, 24, 31, 2.0f, uM)
-        // Center groin plate
-        line(19, 31, 21, 35, 3.4f, pM)
-        px(20, 31, pH); px(20, 34, pD)
-        // Hip plates & glowing waist side ribs
-        rect(16, 29, 17, 31, pM)
-        rect(23, 29, 24, 31, pM)
-        px(17, 30, tM); px(23, 30, tM)
-        // Subtle cyan side vents on torso
-        px(16, 25, cg); px(25, 25, cg)
+        // ---- 5. Tapered Waist, Pelvis & Segmented Abdominal Armor ----
+        rect(25, 42, 37, 50, uD)
+        // Subtle metallic ab/oblique plates
+        for (row in 0..2) {
+            val ay = 39 + row * 3
+            rect(27, ay, 30, ay + 1, pM)
+            rect(32, ay, 35, ay + 1, pM)
+            px(28, ay, pH); px(33, ay, pH)
+        }
+        // Dark ribbed waist sides
+        line(24, 37, 25, 44, 1.8f, uM)
+        line(38, 37, 37, 44, 1.8f, uM)
+        // Belt & center groin plate
+        line(25, 45, 37, 45, 2.0f, tD)
+        line(27, 45, 35, 45, 1.2f, tM)
+        taperLimb(31, 45, 3.0f, 31, 52, 2.0f, pM)
+        px(31, 46, pH); px(31, 47, pSpec); px(31, 51, pD)
+        // Hip armor flaps
+        rect(24, 44, 26, 48, pM); px(25, 45, tH)
+        rect(36, 44, 38, 48, pM); px(37, 45, tH)
 
-        // ---- 6. Broad Heroic Torso & Chest Plate ----
-        // Outer chest silhouette
-        line(14, 18, 28, 18, 5.2f, pD)
-        line(15, 20, 26, 20, 6.2f, pM)
-        line(16, 24, 24, 24, 5.8f, pM)
-        rect(17, 25, 23, 29, uD)
-        // Sculpted crimson/obsidian abs
-        rect(18, 25, 22, 26, pM)
-        rect(18, 28, 22, 29, pD)
-        px(19, 25, pH); px(21, 25, pH)
-
-        // Shoulder collar armor
-        line(15, 16, 26, 16, 3.0f, pD)
-        line(16, 16, 25, 16, 2.0f, pM)
-        px(16, 15, tH); px(25, 15, tH)
-
-        // Left & right pectoral armor plates
-        oval(17.5f, 20.0f, 3.4f, 2.8f, pM)
-        oval(24.0f, 20.0f, 3.6f, 2.8f, pM)
-        px(15, 18, pH); px(16, 18, pH); px(22, 18, pH); px(23, 18, pH); px(24, 18, pH)
-        // Gold/trim chest bezel lines
+        // ---- 6. Broad Sculpted Heroic Chest & Collar ----
+        line(21, 27, 41, 27, 6.8f, pD)
+        line(23, 30, 39, 30, 8.2f, pM)
+        line(25, 35, 37, 35, 7.6f, pM)
+        // Collar trapezoid armor
+        line(24, 24, 38, 24, 3.6f, pD)
+        line(25, 24, 37, 24, 2.4f, pM)
+        px(25, 23, tH); px(37, 23, tH)
+        // Sculpted pectorals with metallic sheen
+        oval(26.5f, 30.2f, 5.2f, 4.0f, pM)
+        oval(36.0f, 30.2f, 5.4f, 4.0f, pM)
+        line(22, 27, 28, 27, 1.6f, pH); px(24, 27, pSpec)
+        line(34, 27, 40, 27, 1.6f, pH); px(36, 27, pSpec)
+        // Subtle armor trim bezels
         if (!suit.isSymbiote) {
-            line(15, 22, 18, 24, 1.4f, tM)
-            line(26, 22, 23, 24, 1.4f, tM)
-            px(16, 19, tH); px(25, 19, tH)
+            line(23, 33, 28, 37, 1.5f, tM)
+            line(40, 33, 35, 37, 1.5f, tM)
+            px(24, 33, tH); px(39, 33, tH)
+        }
+        // Subtle micro glowing side vents on chest ribs
+        px(24, 37, cg); px(38, 37, cg)
+
+        // ---- 6B. Special Armor Surface Details ----
+        if (suit.isNanotech) {
+            // Mark L glowing nanotech energy veins across chest, abs, thighs & shins
+            val vein = blend(cg, cw, 0.35f)
+            px(24, 29, vein); px(25, 30, vein); px(26, 33, vein)
+            px(39, 29, vein); px(38, 30, vein); px(37, 33, vein)
+            px(28, 41, vein); px(34, 41, vein)
+            px(25, 56, vein); px(24, 58, vein); px(40, 52, vein)
+            px(22, 72, vein); px(22, 75, vein)
         }
 
-        // ---- 7. Chest Emblem: Arc Triangle OR King in Black Dragon/Crest ----
-        if (suit.isSymbiote) {
-            // Iconic stark bone-white jagged symbiote crest wrapping chest & shoulders!
-            // Center diamond body
-            px(21, 20, tH); px(21, 21, tH); px(22, 21, tH); px(21, 22, tH); px(20, 21, tH)
-            px(21, 23, tM); px(21, 24, tM)
-            // Left sweeping jagged wing
-            line(20, 21, 15, 18, 1.2f, tH)
-            line(15, 18, 14, 21, 1.0f, tM)
-            px(17, 23, tH); px(18, 24, tM); px(16, 25, tD)
-            // Right sweeping jagged wing
-            line(22, 21, 27, 18, 1.2f, tH)
-            line(27, 18, 28, 21, 1.0f, tM)
-            px(24, 23, tH); px(23, 24, tM); px(25, 25, tD)
-            // Lower spiked symbiote legs down ribs
-            px(19, 26, tM); px(23, 26, tM)
-            px(18, 28, tD); px(24, 28, tD)
-            // Center faint white glow core pixel
-            px(21, 21, cw)
-        } else {
-            // Crisp glowing triangular chest core framed in gold/trim
-            oval(21.2f, 20.6f, 4.0f, 3.3f, tD)
-            line(18, 19, 24, 19, 1.6f, tH)
-            line(18, 19, 21, 24, 1.6f, tM)
-            line(24, 19, 21, 24, 1.6f, tM)
-            // Bright cyan inner triangle
-            line(19, 20, 23, 20, 1.4f, cg)
-            px(20, 21, cg); px(21, 21, cw); px(22, 21, cg)
-            px(21, 22, cg)
-            px(21, 20, cw)
+        if (suit.isCosmic) {
+            // Twinkling starfield specks embedded directly inside cosmic armor plates
+            val stA = if (flicker == 0) cw else cg
+            val stB = if (flicker == 0) tH else cw
+            px(25, 29, stA); px(38, 28, stB); px(27, 35, stB)
+            px(35, 36, stA); px(24, 54, stA); px(23, 73, stB)
+            px(41, 51, stA); px(18, 29, stB)
+        }
+
+        // ---- 7. Chest Core / Emblem ----
+        when {
+            suit.isSymbiote -> {
+                // Iconic stark bone-white jagged symbiote crest wrapping shoulders & ribs
+                oval(31.5f, 31.0f, 3.0f, 3.2f, tH)
+                px(31, 31, cw); px(32, 31, cw)
+                line(29, 30, 21, 26, 1.4f, tH)
+                line(21, 26, 19, 30, 1.2f, tM)
+                line(29, 32, 24, 37, 1.2f, tH)
+                px(23, 39, tD); px(26, 42, tM)
+                line(34, 30, 42, 26, 1.4f, tH)
+                line(42, 26, 44, 30, 1.2f, tM)
+                line(34, 32, 39, 37, 1.2f, tH)
+                px(40, 39, tD); px(37, 42, tM)
+            }
+            suit.isEmperor -> {
+                // Imperial diamond sun-crest framed in glowing crimson & gold
+                oval(31.5f, 31.2f, 5.4f, 4.6f, tD)
+                oval(31.5f, 31.2f, 4.0f, 3.6f, pH)
+                px(31, 28, cw); px(31, 34, cw)
+                px(28, 31, cg); px(35, 31, cg)
+                oval(31.5f, 31.2f, 2.2f, 2.2f, cg)
+                px(31, 31, cw); px(32, 31, cw)
+            }
+            suit.isCosmic -> {
+                // Radiant circular starburst nebula reactor
+                oval(31.5f, 31.0f, 5.6f, 4.8f, tD)
+                line(27, 31, 36, 31, 1.4f, tH)
+                line(31, 26, 31, 36, 1.4f, tH)
+                oval(31.5f, 31.0f, 3.4f, 3.2f, cg)
+                oval(31.5f, 31.0f, 1.8f, 1.8f, cw)
+            }
+            else -> {
+                // Sharp sculpted triangular arc reactor framed in metallic gold bezel
+                oval(31.5f, 30.8f, 5.8f, 4.6f, tD)
+                line(26, 28, 37, 28, 2.2f, tH)
+                line(26, 28, 31, 36, 2.2f, tM)
+                line(37, 28, 31, 36, 2.2f, tM)
+                // Bright inner cyan triangle
+                line(28, 29, 35, 29, 1.8f, cg)
+                line(28, 29, 31, 34, 1.6f, cg)
+                line(35, 29, 31, 34, 1.6f, cg)
+                oval(31.5f, 30.6f, 1.6f, 1.4f, cw)
+            }
         }
 
         // ---- 8. Viewer-Right Arm Extended Outward with Glowing Palm Repulsor ----
-        // Shoulder pauldron
-        oval(27.5f, 18.8f, 3.8f, 3.4f, pD)
-        oval(27.2f, 18.3f, 2.8f, 2.4f, pM)
-        px(26, 17, pH); px(28, 17, pH)
-        px(29, 19, tM)
-        // Upper arm extended straight right
-        line(29, 19, 34, 21 + altWave, 4.4f, uD)
-        line(30, 19, 33, 20 + altWave, 3.0f, tM)
-        px(31, 19, tH)
-        // Forearm gauntlet thrust forward
-        line(34, 21 + altWave, 39, 20 + altWave, 4.4f, pD)
-        line(34, 21 + altWave, 38, 20 + altWave, 3.2f, pM)
-        px(35, 19 + altWave, pH); px(37, 19 + altWave, pH)
-        px(36, 22 + altWave, cg) // Forearm energy band
-        // Open heroic palm facing outward with fingers splayed!
-        val handY = 20 + altWave
-        oval(40.2f, handY.toFloat(), 2.4f, 2.6f, pM)
-        px(40, handY - 3, pH) // Thumb up
-        px(42, handY - 2, pD); px(43, handY - 1, pD) // Upper fingers
-        px(43, handY, pM); px(43, handY + 1, pD) // Mid/lower fingers
-        px(41, handY + 3, pD)
-        // Glowing palm repulsor energy core + spark pixel
-        px(40, handY, cw); px(41, handY, cg); px(40, handY + 1, cg)
+        val handY = 30 + altWave
+        // Right shoulder pauldron
+        oval(41.5f, 28.0f, 5.2f, 4.6f, pD)
+        oval(41.2f, 27.4f, 4.0f, 3.5f, pM)
+        px(39, 25, pH); px(41, 25, pSpec); px(43, 28, tM)
+        // Upper bicep thrust out right
+        taperLimb(44, 29, 3.4f, 51, 31 + altWave, 2.9f, uD)
+        taperLimb(45, 28, 2.6f, 50, 30 + altWave, 2.2f, tM)
+        line(46, 27, 49, 29 + altWave, 1.2f, tH)
+        // Forearm gauntlet extended forward
+        taperLimb(51, 31 + altWave, 3.2f, 59, handY, 2.6f, pD)
+        taperLimb(51, 31 + altWave, 2.4f, 58, handY, 1.9f, pM)
+        line(52, 29 + altWave, 57, handY - 2, 1.2f, pH)
+        px(54, handY + 2, cg)
+        // Open sculpted hand with fingers splayed forward
+        oval(60.5f, handY.toFloat(), 2.8f, 3.2f, pM)
+        line(60, handY - 3, 60, handY - 5, 1.4f, pH) // Thumb up
+        line(62, handY - 2, 65, handY - 3, 1.2f, pD) // Index finger
+        line(63, handY, 66, handY, 1.2f, pM)         // Middle finger
+        line(62, handY + 2, 65, handY + 3, 1.2f, pD) // Lower finger
+        // Pulsing palm repulsor energy + animated pixel sparks
+        oval(60.5f, handY.toFloat(), 1.6f, 1.8f, cg)
+        px(60, handY, cw); px(61, handY, cw)
         if (flicker == 0) {
-            px(44, handY - 2, cg); px(44, handY + 2, cw)
+            px(67, handY - 3, cg); px(67, handY + 3, cw); px(68, handY, cg)
         } else {
-            px(45, handY, cw); px(43, handY - 3, cg)
+            px(68, handY - 1, cw); px(66, handY + 4, cg); px(66, handY - 4, cg)
         }
 
-        // ---- 9. Neck & Sculpted 3/4 Helmet ----
-        rect(19, 14, 23, 16, uD)
-        // Helmet outer shell
-        oval(21.2f, 10.5f, 4.8f, 5.2f, pD)
-        oval(21.0f, 10.2f, 4.0f, 4.6f, pM)
-        // Helmet crown highlight
-        px(19, 6, pH); px(20, 6, pH); px(21, 6, pH); px(22, 6, pH)
-        px(18, 7, pH); px(19, 7, pH)
-        // Ear mechanical pod
-        rect(16, 10, 17, 12, tM)
-        px(16, 10, tH)
+        // ---- 9. Neck & Realistic Sculpted 3/4 Helmet ----
+        rect(28, 21, 34, 25, uD)
+        line(29, 22, 33, 22, 1.2f, uM)
+        // Helmet outer shell (tapered athletic jaw, rounded crown)
+        oval(31.5f, 15.2f, 6.4f, 7.2f, pD)
+        oval(31.2f, 14.8f, 5.4f, 6.2f, pM)
+        // Crown specular highlight
+        line(29, 9, 34, 9, 1.4f, pH)
+        px(30, 8, pSpec); px(31, 8, pSpec); px(28, 10, pH)
+        // Mechanical ear-pod node
+        rect(25, 14, 26, 18, tM); px(25, 14, tH)
 
-        if (suit.isSymbiote) {
-            // Fierce dark symbiote crown horns / ridges
-            px(18, 5, pM); px(17, 4, pD)
-            px(24, 5, pM); px(25, 4, pD)
-            px(21, 5, tM)
-            // Dramatic white-silver swept symbiote eyes
-            line(19, 9, 21, 10, 1.0f, suit.eyeColor)
-            px(18, 8, suit.eyeColor)
-            line(23, 10, 25, 9, 1.0f, suit.eyeColor)
-            px(25, 8, suit.eyeColor)
-            // Sharp jagged silver grin / jaw crest
-            px(21, 13, tD); px(22, 13, tM); px(23, 13, tD)
-        } else {
-            // Classic sharp gold/trim faceplate mask
-            oval(22.2f, 11.0f, 3.0f, 3.6f, tM)
-            px(22, 8, tH); px(23, 8, tH); px(24, 9, tH)
-            px(21, 13, tD); px(22, 13, tM); px(23, 13, tM)
-            // Dark recessed visor slit frame
-            rect(20, 9, 21, 10, uD)
-            rect(23, 9, 24, 10, uD)
-            // Glowing fierce eye slits
-            px(20, 10, suit.eyeColor); px(21, 10, cw)
-            px(23, 10, cw); px(24, 10, suit.eyeColor)
-            // Mouth grille slit
-            px(21, 12, pD); px(22, 12, pD); px(23, 12, pD)
-            // Jawline accent shadow
-            px(19, 13, pD); px(20, 14, tD)
+        when {
+            suit.isSymbiote -> {
+                // Dark jagged symbiote crest horns
+                line(27, 9, 25, 6, 1.6f, pM); px(24, 5, pD)
+                line(36, 9, 38, 6, 1.6f, pM); px(39, 5, pD)
+                px(31, 7, tH)
+                // Piercing swept white symbiote eyes
+                line(28, 14, 31, 16, 1.4f, suit.eyeColor)
+                px(27, 13, cw)
+                line(33, 16, 36, 14, 1.4f, suit.eyeColor)
+                px(37, 13, cw)
+                // Sharp silver jaw contour
+                line(29, 19, 34, 19, 1.0f, tM); px(31, 20, tD)
+            }
+            suit.isEmperor -> {
+                // Floating royal golden sovereign crown hovering right above the helmet!
+                line(26, 7, 37, 7, 1.5f, pM)
+                line(26, 7, 25, 3, 1.4f, pH); px(25, 2, pSpec)
+                line(31, 6, 31, 1, 1.6f, pH); px(31, 1, cw)
+                line(37, 7, 38, 3, 1.4f, pH); px(38, 2, pSpec)
+                px(28, 5, tH); px(34, 5, tH)
+                // Sculpted gold & crimson imperial faceplate
+                oval(32.5f, 15.8f, 4.2f, 5.0f, pM)
+                px(31, 12, pSpec); px(33, 12, pH)
+                rect(29, 14, 31, 15, uD); rect(33, 14, 35, 15, uD)
+                px(29, 14, suit.eyeColor); px(30, 14, cw)
+                px(33, 14, cw); px(34, 14, suit.eyeColor)
+                line(30, 18, 34, 18, 1.0f, tD)
+            }
+            else -> {
+                // Sculpted metallic faceplate mask with sharp brow ridge & cheekbones
+                oval(32.8f, 15.8f, 4.1f, 5.0f, tM)
+                line(31, 11, 35, 11, 1.2f, tH); px(32, 11, tSpec)
+                // Recessed visor eye slits
+                rect(29, 14, 31, 15, uD)
+                rect(33, 14, 35, 15, uD)
+                // Piercing glowing eyes
+                px(29, 14, suit.eyeColor); px(30, 14, cw)
+                px(33, 14, cw); px(34, 14, suit.eyeColor)
+                // Sharp sculpted jaw/chin vent
+                line(30, 18, 34, 18, 1.0f, pD)
+                px(28, 18, tD); px(31, 20, tD); px(33, 20, tH)
+            }
         }
 
         applyOutlineAndFlush(suit.outlineColor)
     }
 
     /**
-     * Matching crisp 48x64 pixel-art Inventor buddy with smart glasses,
-     * dark futuristic tech jacket, glowing chest pin, sneakers & floating holo orb.
+     * Matching 72x96 realistic pixel-art Inventor buddy with tailored tech jacket,
+     * smart glasses, neat goatee, sneakers, and floating holo orb.
      */
     private fun renderInventorSprite(suit: BuddySuit, frameStep: Int) {
         clearGrid()
 
-        val skinH = Color.rgb(242, 198, 166)
+        val skinH = Color.rgb(246, 204, 174)
         val skinM = Color.rgb(218, 168, 134)
-        val skinD = Color.rgb(176, 128, 98)
+        val skinD = Color.rgb(172, 122, 92)
         val hair = Color.rgb(42, 30, 26)
-        val hairH = Color.rgb(74, 54, 44)
-        val jacketH = Color.rgb(66, 76, 98)
-        val jacketM = Color.rgb(38, 44, 60)
-        val jacketD = Color.rgb(22, 26, 36)
-        val shirt = Color.rgb(18, 22, 30)
-        val pants = Color.rgb(32, 38, 52)
+        val hairH = Color.rgb(78, 56, 46)
+        val jacketH = Color.rgb(72, 82, 108)
+        val jacketM = Color.rgb(38, 46, 64)
+        val jacketD = Color.rgb(20, 24, 36)
+        val shirt = Color.rgb(16, 20, 28)
+        val pants = Color.rgb(32, 38, 54)
         val pantsD = Color.rgb(18, 22, 32)
-        val shoe = Color.rgb(226, 232, 242)
+        val shoe = Color.rgb(232, 238, 248)
         val accent = suit.coreGlow
         val cw = suit.coreWhite
         val orbOff = if (frameStep % 2 == 0) 0 else -1
 
-        // Legs
-        line(20, 35, 19, 53, 5.2f, pantsD)
-        line(20, 35, 19, 52, 3.8f, pants)
-        line(27, 35, 28, 53, 5.2f, pantsD)
-        line(27, 35, 28, 52, 3.8f, pants)
-        // Sneakers with glowing sole matching current suit!
-        rect(16, 53, 21, 56, shoe)
-        rect(16, 56, 21, 57, accent)
-        rect(26, 53, 31, 56, shoe)
-        rect(26, 56, 31, 57, accent)
+        // Athletic legs & tailored trousers
+        taperLimb(30, 52, 4.0f, 28, 82, 2.8f, pantsD)
+        taperLimb(30, 52, 3.2f, 28, 81, 2.2f, pants)
+        taperLimb(40, 52, 4.0f, 42, 82, 2.8f, pantsD)
+        taperLimb(40, 52, 3.2f, 42, 81, 2.2f, pants)
+        // Sneakers with glowing sole synced to active suit
+        rect(24, 82, 31, 86, shoe); rect(24, 86, 31, 88, accent)
+        rect(39, 82, 46, 86, shoe); rect(39, 86, 46, 88, accent)
 
         // Left arm relaxed
-        line(16, 21, 13, 35, 4.4f, jacketD)
-        line(16, 21, 13, 34, 3.2f, jacketM)
-        oval(12.5f, 36.2f, 2.0f, 2.0f, skinM)
+        taperLimb(24, 31, 3.4f, 19, 53, 2.5f, jacketD)
+        taperLimb(24, 31, 2.6f, 19, 52, 1.9f, jacketM)
+        oval(19.0f, 55.0f, 2.6f, 2.8f, skinM)
 
-        // Right arm raised holding floating pixel holo orb!
-        line(31, 21, 36, 26, 4.4f, jacketD)
-        line(31, 21, 35, 25, 3.2f, jacketM)
-        line(36, 26, 38, 21, 3.8f, jacketM)
-        oval(38.5f, 19.5f, 2.0f, 2.0f, skinM)
-        // Floating mini holo orb
-        oval(38.5f, 13f + orbOff, 3.0f, 3.0f, accent)
-        px(38, 12 + orbOff, cw); px(39, 13 + orbOff, cw)
+        // Right arm raised projecting floating mini holo orb
+        taperLimb(46, 31, 3.4f, 54, 38, 2.7f, jacketD)
+        taperLimb(46, 31, 2.6f, 53, 37, 2.0f, jacketM)
+        taperLimb(54, 38, 2.7f, 57, 30, 2.3f, jacketM)
+        oval(57.5f, 28.0f, 2.5f, 2.5f, skinM)
+        // Floating holographic orb
+        oval(57.5f, 19.5f + orbOff, 4.0f, 4.0f, accent)
+        oval(57.5f, 19.5f + orbOff, 2.0f, 2.0f, cw)
 
-        // Jacket torso & dark shirt
-        rect(17, 19, 30, 36, shirt)
-        rect(16, 19, 21, 37, jacketM)
-        rect(26, 19, 31, 37, jacketM)
-        rect(16, 19, 17, 36, jacketH)
-        rect(29, 19, 31, 36, jacketD)
-        // Glowing seam lines
-        line(21, 20, 21, 36, 1.0f, accent)
-        line(26, 20, 26, 36, 1.0f, accent)
-        // Small shirt core badge
-        oval(23.5f, 25f, 2.2f, 2.2f, accent)
-        px(23, 25, cw); px(24, 25, cw)
+        // Tailored tech jacket & inner shirt
+        rect(25, 28, 45, 53, shirt)
+        rect(24, 28, 31, 55, jacketM)
+        rect(39, 28, 46, 55, jacketM)
+        rect(24, 28, 26, 53, jacketH)
+        rect(44, 28, 46, 54, jacketD)
+        line(31, 29, 31, 54, 1.2f, accent)
+        line(39, 29, 39, 54, 1.2f, accent)
+        oval(35.0f, 37.5f, 3.0f, 3.0f, accent)
+        oval(35.0f, 37.5f, 1.4f, 1.4f, cw)
 
         // Neck & head
-        rect(22, 16, 25, 19, skinD)
-        oval(23.5f, 11.5f, 5.4f, 5.8f, skinM)
-        px(20, 9, skinH); px(21, 9, skinH)
-        // Swept hair
-        oval(23.5f, 6.8f, 5.8f, 3.2f, hair)
-        rect(18, 7, 20, 11, hair)
-        rect(27, 7, 29, 10, hair)
-        px(21, 5, hairH); px(22, 5, hairH); px(24, 5, hairH)
-        // Smart glasses tinted with suit accent
-        rect(19, 10, 22, 12, accent)
-        rect(25, 10, 28, 12, accent)
-        px(20, 10, cw); px(26, 10, cw)
-        px(23, 10, jacketD); px(24, 10, jacketD)
-        // Goatee & confident smirk
-        rect(22, 15, 25, 16, hair)
-        px(22, 14, skinD); px(23, 14, skinD); px(24, 14, Color.rgb(255, 232, 224)); px(25, 14, skinD)
+        rect(32, 22, 38, 28, skinD)
+        oval(35.0f, 16.5f, 7.2f, 8.0f, skinM)
+        px(30, 12, skinH); px(31, 12, skinH); px(30, 13, skinH)
+        // Swept realistic hair
+        oval(35.0f, 9.5f, 7.8f, 4.5f, hair)
+        rect(28, 10, 30, 16, hair)
+        rect(40, 10, 42, 15, hair)
+        line(31, 7, 37, 7, 1.2f, hairH)
+        // Glowing tinted smart glasses
+        rect(29, 14, 34, 17, accent); px(30, 14, cw); px(31, 15, cw)
+        rect(36, 14, 41, 17, accent); px(37, 14, cw); px(38, 15, cw)
+        rect(34, 15, 36, 16, jacketD)
+        // Neat goatee & confident smirk
+        rect(32, 21, 38, 23, hair)
+        px(33, 20, skinD); px(34, 20, Color.rgb(255, 232, 224)); px(35, 20, Color.rgb(255, 232, 224)); px(36, 20, skinD)
 
         applyOutlineAndFlush(Color.rgb(18, 14, 22))
     }

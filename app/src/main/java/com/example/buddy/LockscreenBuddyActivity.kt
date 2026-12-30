@@ -150,7 +150,12 @@ private fun LockscreenBuddyContent(
     var clockText by remember { mutableStateOf(formatTimeNow()) }
     var dateText by remember { mutableStateOf(formatDateNow()) }
     val composeAccent = remember(activeSuit, accentColor) {
-        if (activeSuit.isSymbiote) Color(activeSuit.trimHi) else Color(activeSuit.coreGlow)
+        when {
+            activeSuit.isSymbiote -> Color(activeSuit.trimHi)
+            activeSuit.isCosmic -> Color(activeSuit.trimHi)
+            activeSuit.isEmperor -> Color(activeSuit.primaryHi)
+            else -> Color(activeSuit.coreGlow)
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -166,10 +171,11 @@ private fun LockscreenBuddyContent(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = if (activeSuit.isSymbiote) {
-                        listOf(Color(0xFF050508), Color(0xFF14141D), Color(0xFF06060A))
-                    } else {
-                        listOf(VoidBlack, DeepSlate, VoidBlack)
+                    colors = when {
+                        activeSuit.isSymbiote -> listOf(Color(0xFF050508), Color(0xFF14141D), Color(0xFF06060A))
+                        activeSuit.isCosmic -> listOf(Color(0xFF0A071E), Color(0xFF1E1546), Color(0xFF09061A))
+                        activeSuit.isEmperor -> listOf(Color(0xFF14070B), Color(0xFF33141E), Color(0xFF100609))
+                        else -> listOf(VoidBlack, DeepSlate, VoidBlack)
                     }
                 )
             )
