@@ -26,15 +26,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallMade
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CallMissed
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -45,6 +48,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -104,6 +109,17 @@ fun CallsScreen(
     onPreviewVoice: () -> Unit,
     onSaveContact: (AiPersona) -> Unit,
     onCallContact: (AiPersona) -> Unit,
+    isWhatsAppInstalled: Boolean,
+    isWhatsAppAccessEnabled: Boolean,
+    whatsappBotNumber: String,
+    whatsappAutoReply: Boolean,
+    whatsappReadAloud: Boolean,
+    onOpenWhatsAppAccessSettings: () -> Unit,
+    onSaveWhatsAppBotNumber: (String) -> Unit,
+    onToggleWhatsAppAutoReply: (Boolean) -> Unit,
+    onToggleWhatsAppReadAloud: (Boolean) -> Unit,
+    onOpenWhatsAppChat: (String) -> Unit,
+    onShareLatestReplyToWhatsApp: () -> Unit,
     onOpenSystemDialer: (phoneNumber: String) -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -112,6 +128,7 @@ fun CallsScreen(
     val clipboard = LocalClipboardManager.current
     var topicInput by rememberSaveable { mutableStateOf("") }
     var showAllContacts by rememberSaveable { mutableStateOf(false) }
+    var waNumberDraft by rememberSaveable(whatsappBotNumber) { mutableStateOf(whatsappBotNumber) }
 
     LazyColumn(
         modifier = modifier
@@ -664,6 +681,284 @@ fun CallsScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+
+        // WhatsApp Voice & Auto-Reply Bridge
+        item(key = "whatsapp_bridge_card") {
+            HudGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 640.dp),
+                borderColor = SignalEmerald.copy(alpha = 0.55f),
+                backgroundColor = SignalEmerald.copy(alpha = 0.06f),
+                showCornerBrackets = true
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Chat,
+                            contentDescription = null,
+                            tint = SignalEmerald,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "WHATSAPP VOICE & REPLY BRIDGE",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SignalEmerald
+                        )
+                    }
+                    Surface(
+                        color = (if (isWhatsAppAccessEnabled) SignalEmerald else SignalAmber).copy(alpha = 0.16f),
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(
+                            text = when {
+                                isWhatsAppAccessEnabled -> "LINKED"
+                                isWhatsAppInstalled -> "READY"
+                                else -> "NOT FOUND"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isWhatsAppAccessEnabled) SignalEmerald else SignalAmber,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "WhatsApp blocks third-party apps from joining private WhatsApp voice calls. Use Talk Live below for instant two-way voice calls, or enable WhatsApp Auto-Reply so ${activePersona.shortName} reads alerts aloud and replies to your WhatsApp messages directly.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = { onCallContact(activePersona) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SignalEmerald,
+                        contentColor = VoidBlack
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("whatsapp_talk_live_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.PhoneInTalk,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "Talk Live With ${activePersona.shortName}",
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    color = VoidBlack.copy(alpha = 0.42f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        (if (isWhatsAppAccessEnabled) SignalEmerald else hudColors.hairlineBorder).copy(alpha = 0.6f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.NotificationsActive,
+                                    contentDescription = null,
+                                    tint = if (isWhatsAppAccessEnabled) SignalEmerald else hudColors.secondary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Column {
+                                    Text(
+                                        text = if (isWhatsAppAccessEnabled) "Notification Access: ON" else "Enable Notification Access",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = TextPrimary
+                                    )
+                                    Text(
+                                        text = "Lets ${activePersona.shortName} answer WhatsApp messages via reply action.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TextSecondary
+                                    )
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = onOpenWhatsAppAccessSettings,
+                                border = BorderStroke(
+                                    1.dp,
+                                    (if (isWhatsAppAccessEnabled) SignalEmerald else hudColors.secondary).copy(alpha = 0.65f)
+                                ),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = if (isWhatsAppAccessEnabled) SignalEmerald else hudColors.secondary
+                                ),
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier.testTag("whatsapp_access_settings_button")
+                            ) {
+                                Text(
+                                    text = if (isWhatsAppAccessEnabled) "Manage" else "Allow",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "AI Auto-Reply on WhatsApp",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "Sends real ${activePersona.shortName} replies to incoming chats.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            Switch(
+                                checked = whatsappAutoReply,
+                                onCheckedChange = onToggleWhatsAppAutoReply,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = VoidBlack,
+                                    checkedTrackColor = SignalEmerald
+                                ),
+                                modifier = Modifier.testTag("whatsapp_auto_reply_switch")
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Read WhatsApp Calls & Chats Aloud",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "Speaks incoming WhatsApp alerts and replies out loud.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TextSecondary
+                                )
+                            }
+                            Switch(
+                                checked = whatsappReadAloud,
+                                onCheckedChange = onToggleWhatsAppReadAloud,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = VoidBlack,
+                                    checkedTrackColor = SignalEmerald
+                                ),
+                                modifier = Modifier.testTag("whatsapp_read_aloud_switch")
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = waNumberDraft,
+                    onValueChange = { waNumberDraft = it },
+                    placeholder = {
+                        Text(
+                            text = "Real WhatsApp / Bot number (e.g. +1 555 123 4567)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextMuted
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = SignalEmerald,
+                        unfocusedBorderColor = hudColors.hairlineBorder,
+                        cursorColor = SignalEmerald,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("whatsapp_bot_number_input")
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            onSaveWhatsAppBotNumber(waNumberDraft)
+                            if (waNumberDraft.filter { it.isDigit() }.length >= 7) {
+                                onOpenWhatsAppChat(waNumberDraft)
+                            }
+                        },
+                        border = BorderStroke(1.dp, SignalEmerald.copy(alpha = 0.7f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = SignalEmerald),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("whatsapp_open_chat_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Chat,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Open Chat",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onShareLatestReplyToWhatsApp,
+                        border = BorderStroke(1.dp, hudColors.hairlineBorder),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = hudColors.primaryGlow),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("whatsapp_share_reply_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Share Reply",
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1
+                        )
                     }
                 }
             }

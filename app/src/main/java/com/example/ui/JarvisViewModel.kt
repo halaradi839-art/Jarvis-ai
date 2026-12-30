@@ -28,6 +28,7 @@ import com.example.voice.TelecomCallBridge
 import com.example.voice.TelecomCallEvent
 import com.example.voice.TelecomCallManager
 import com.example.voice.VoiceEngine
+import com.example.whatsapp.WhatsAppHelper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -79,7 +80,9 @@ data class JarvisUiState(
     val scheduledCallback: ScheduledCallback? = null,
     val pendingMicAction: Boolean = false,
     val snackMessage: String? = null,
-    val isPhoneAccountEnabled: Boolean = false
+    val isPhoneAccountEnabled: Boolean = false,
+    val isWhatsAppInstalled: Boolean = false,
+    val isWhatsAppAccessEnabled: Boolean = false
 )
 
 class JarvisViewModel(application: Application) : AndroidViewModel(application) {
@@ -167,7 +170,82 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     fun refreshPhoneAccountStatus() {
         val enabled = telecomCallManager.isPhoneAppAccountEnabled()
-        _uiState.update { it.copy(isPhoneAccountEnabled = enabled) }
+        val waInstalled = WhatsAppHelper.isWhatsAppInstalled(getApplication())
+        val waAccess = WhatsAppHelper.isNotificationAccessEnabled(getApplication())
+        _uiState.update {
+            it.copy(
+                isPhoneAccountEnabled = enabled,
+                isWhatsAppInstalled = waInstalled,
+                isWhatsAppAccessEnabled = waAccess
+            )
+        }
+    }
+
+    fun openWhatsAppAccessSettings() {
+        val opened = WhatsAppHelper.openNotificationAccessSettings(getApplication())
+        if (!opened) {
+            _uiState.update {
+                it.copy(snackMessage = "Open Android Settings > Notification access and enable Jarvis Reborn.")
+            }
+        }
+    }
+
+    fun updateWhatsAppBotNumber(number: String) {
+        viewModelScope.launch {
+            preferences.updateWhatsAppBotNumber(number)
+        }
+        _uiState.update {
+            it.copy(
+                snackMessage = if (number.isBlank()) "WhatsApp bot number cleared."
+                else "Saved WhatsApp number: ${number.trim()}"
+            )
+        }
+    }
+
+    fun updateWhatsAppAutoReply(enabled: Boolean) {
+        if (enabled && !WhatsAppHelper.isNotificationAccessEnabled(getApplication())) {
+            _uiState.update {
+                it.copy(snackMessage = "Enable Notification Access first so Jarvis can answer WhatsApp messages.")
+            }
+            openWhatsAppAccessSettings()
+            return
+        }
+        viewModelScope.launch {
+            preferences.updateWhatsAppAutoReply(enabled)
+        }
+    }
+
+    fun updateWhatsAppReadAloud(enabled: Boolean) {
+        if (enabled && !WhatsAppHelper.isNotificationAccessEnabled(getApplication())) {
+            _uiState.update {
+                it.copy(snackMessage = "Enable Notification Access first so Jarvis can read WhatsApp alerts aloud.")
+            }
+            openWhatsAppAccessSettings()
+            return
+        }
+        viewModelScope.launch {
+            preferences.updateWhatsAppReadAloud(enabled)
+        }
+    }
+
+    fun openWhatsAppChat(number: String) {
+        val target = number.ifBlank { settings.value.whatsappBotNumber }
+        val ok = WhatsAppHelper.openWhatsAppChat(getApplication(), target)
+        if (!ok) {
+            _uiState.update {
+                it.copy(snackMessage = "Enter a real WhatsApp phone number (with country code) first.")
+            }
+        }
+    }
+
+    fun shareLatestReplyToWhatsApp() {
+        val reply = _uiState.value.latestReply
+        val ok = WhatsAppHelper.shareReplyToWhatsApp(getApplication(), reply)
+        if (!ok) {
+            _uiState.update {
+                it.copy(snackMessage = "No reply available to share yet.")
+            }
+        }
     }
 
     private fun handleTelecomCallFallback() {
