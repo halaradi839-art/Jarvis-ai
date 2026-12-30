@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhoneInTalk
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
@@ -65,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AiPersona
 import com.example.data.CallLogEntity
+import com.example.data.GLOBAL_COUNTRY_CODES
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.SimCard
 import com.example.ui.ScheduledCallback
@@ -106,6 +108,8 @@ fun CallsScreen(
     onPreviewVoice: () -> Unit,
     onSaveContact: (AiPersona) -> Unit,
     onCallContact: (AiPersona) -> Unit,
+    contactCountryCode: String,
+    onUpdateContactCountryCode: (String) -> Unit,
     isWhatsAppInstalled: Boolean,
     whatsappBotNumber: String,
     onSaveWhatsAppBotNumber: (String) -> Unit,
@@ -119,7 +123,10 @@ fun CallsScreen(
     val clipboard = LocalClipboardManager.current
     var topicInput by rememberSaveable { mutableStateOf("") }
     var showAllContacts by rememberSaveable { mutableStateOf(false) }
+    var showCountryPicker by rememberSaveable { mutableStateOf(false) }
+    var customCodeDraft by rememberSaveable(contactCountryCode) { mutableStateOf(contactCountryCode) }
     var waNumberDraft by rememberSaveable(whatsappBotNumber) { mutableStateOf(whatsappBotNumber) }
+    val activeCallerNumber = activePersona.formattedCallerNumber(contactCountryCode)
 
     LazyColumn(
         modifier = modifier
@@ -145,7 +152,7 @@ fun CallsScreen(
                         color = hudColors.primaryGlow
                     )
                     Text(
-                        text = "${activePersona.displayName} · ${activePersona.callerNumber}",
+                        text = "${activePersona.displayName} · $activeCallerNumber",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
@@ -293,7 +300,7 @@ fun CallsScreen(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Calls from ${activePersona.callerNumber} with ${activePersona.shortName}'s voice and live two-way conversation.",
+                    text = "Calls from $activeCallerNumber with ${activePersona.shortName}'s voice and live two-way conversation.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
@@ -512,10 +519,127 @@ fun CallsScreen(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Save ${activePersona.displayName} to your Contacts app, then enable 'Jarvis Reborn Network' in Calling Accounts to dial them directly from your Phone app.",
+                    text = "Save ${activePersona.displayName} to your Contacts with your country code, then select 'Jarvis Reborn Network' in Calling Accounts to dial from Contacts anywhere worldwide.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
+                Spacer(modifier = Modifier.height(10.dp))
+                // Country Code Selector Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Public,
+                            contentDescription = null,
+                            tint = activePersona.defaultTheme.primaryGlow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "COUNTRY CODE: $contactCountryCode",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = activePersona.defaultTheme.primaryGlow
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { showCountryPicker = !showCountryPicker },
+                        border = BorderStroke(1.dp, activePersona.defaultTheme.primary.copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = activePersona.defaultTheme.primaryGlow),
+                        shape = RoundedCornerShape(999.dp),
+                        modifier = Modifier.testTag("toggle_country_code_picker_button")
+                    ) {
+                        Text(
+                            text = if (showCountryPicker) "Done" else "Change Code",
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1
+                        )
+                    }
+                }
+                AnimatedVisibility(visible = showCountryPicker) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            GLOBAL_COUNTRY_CODES.forEach { preset ->
+                                val isSelected = preset.code == contactCountryCode
+                                Surface(
+                                    onClick = {
+                                        customCodeDraft = preset.code
+                                        onUpdateContactCountryCode(preset.code)
+                                    },
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (isSelected) activePersona.defaultTheme.primary.copy(alpha = 0.24f)
+                                    else hudColors.glassSurface,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) activePersona.defaultTheme.primary
+                                        else hudColors.hairlineBorder
+                                    ),
+                                    modifier = Modifier.testTag("country_code_chip_${preset.label.lowercase().replace("/", "_")}")
+                                ) {
+                                    Text(
+                                        text = "${preset.label} ${preset.code}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isSelected) activePersona.defaultTheme.primaryGlow else TextSecondary,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = customCodeDraft,
+                                onValueChange = { raw ->
+                                    val digits = raw.filter { it.isDigit() }.take(4)
+                                    customCodeDraft = if (digits.isEmpty()) "+" else "+$digits"
+                                },
+                                label = { Text("Custom code", style = MaterialTheme.typography.labelSmall) },
+                                placeholder = { Text("e.g. +44", color = TextMuted) },
+                                singleLine = true,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = activePersona.defaultTheme.primary,
+                                    unfocusedBorderColor = hudColors.hairlineBorder,
+                                    focusedTextColor = TextPrimary,
+                                    unfocusedTextColor = TextPrimary
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("custom_country_code_input")
+                            )
+                            Button(
+                                onClick = {
+                                    onUpdateContactCountryCode(customCodeDraft)
+                                    showCountryPicker = false
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = activePersona.defaultTheme.primary,
+                                    contentColor = VoidBlack
+                                ),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.testTag("apply_country_code_button")
+                            ) {
+                                Text("Apply", style = MaterialTheme.typography.labelLarge)
+                            }
+                        }
+                    }
+                }
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
                     color = VoidBlack.copy(alpha = 0.45f),
@@ -537,14 +661,14 @@ fun CallsScreen(
                                 color = activePersona.defaultTheme.primaryGlow
                             )
                             Text(
-                                text = activePersona.callerNumber,
+                                text = activeCallerNumber,
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextPrimary
                             )
                         }
                         IconButton(
                             onClick = {
-                                clipboard.setText(AnnotatedString(activePersona.callerNumber))
+                                clipboard.setText(AnnotatedString(activeCallerNumber))
                             },
                             modifier = Modifier.testTag("copy_persona_number_button")
                         ) {
@@ -587,7 +711,7 @@ fun CallsScreen(
                         )
                     }
                     OutlinedButton(
-                        onClick = { onOpenSystemDialer(activePersona.callerNumber) },
+                        onClick = { onOpenSystemDialer(activeCallerNumber) },
                         border = BorderStroke(1.dp, activePersona.defaultTheme.primary.copy(alpha = 0.65f)),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = activePersona.defaultTheme.primaryGlow),
                         shape = RoundedCornerShape(12.dp),
@@ -638,7 +762,7 @@ fun CallsScreen(
                                             maxLines = 1
                                         )
                                         Text(
-                                            text = "${persona.callerNumber} · ${persona.tagline}",
+                                            text = "${persona.formattedCallerNumber(contactCountryCode)} · ${persona.tagline}",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = TextSecondary,
                                             maxLines = 1,

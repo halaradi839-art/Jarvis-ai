@@ -65,11 +65,12 @@ class JarvisConnection(
     private val persona: AiPersona,
     private val topic: String,
     private val isSelfManaged: Boolean,
+    callerNumber: String = persona.callerNumber,
     isOutgoing: Boolean = false
 ) : Connection() {
 
     init {
-        setAddress(Uri.parse("tel:${persona.callerNumber}"), TelecomManager.PRESENTATION_ALLOWED)
+        setAddress(Uri.parse("tel:$callerNumber"), TelecomManager.PRESENTATION_ALLOWED)
         setCallerDisplayName(persona.displayName, TelecomManager.PRESENTATION_ALLOWED)
         connectionCapabilities = CAPABILITY_SUPPORT_HOLD or CAPABILITY_HOLD or CAPABILITY_MUTE
         if (isSelfManaged && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -136,12 +137,15 @@ class JarvisConnectionService : ConnectionService() {
         val persona = AiPersona.fromName(extras?.getString(EXTRA_PERSONA_NAME))
         val topic = extras?.getString(EXTRA_CALL_TOPIC)?.ifBlank { "Priority Voice Briefing" }
             ?: "Priority Voice Briefing"
+        val callerNumber = extras?.getString(EXTRA_CALLER_NUMBER)?.ifBlank { persona.callerNumber }
+            ?: persona.callerNumber
         val isSelfManaged = connectionManagerPhoneAccount?.id?.contains("self") == true
 
         val connection = JarvisConnection(
             persona = persona,
             topic = topic,
-            isSelfManaged = isSelfManaged
+            isSelfManaged = isSelfManaged,
+            callerNumber = callerNumber
         )
         TelecomCallBridge.activeConnection = connection
         return connection
@@ -167,14 +171,16 @@ class JarvisConnectionService : ConnectionService() {
         val dialedNumber = request?.address?.schemeSpecificPart
         val persona = AiPersona.fromPhoneNumber(dialedNumber)
             ?: AiPersona.fromName(request?.extras?.getString(EXTRA_PERSONA_NAME))
+        val callerNumber = dialedNumber?.ifBlank { persona.callerNumber } ?: persona.callerNumber
         val topic = "Contact Call"
         val isSelfManaged = connectionManagerPhoneAccount?.id?.contains("self") == true
-        Log.d(TAG, "Outgoing Telecom call to ${persona.displayName} (dialed=${dialedNumber ?: "unknown"})")
+        Log.d(TAG, "Outgoing Telecom call to ${persona.displayName} (dialed=$callerNumber)")
 
         val connection = JarvisConnection(
             persona = persona,
             topic = topic,
             isSelfManaged = isSelfManaged,
+            callerNumber = callerNumber,
             isOutgoing = true
         ).apply {
             setActive()
@@ -185,7 +191,8 @@ class JarvisConnectionService : ConnectionService() {
         TelecomCallBridge.emit(TelecomCallEvent.OutgoingStarted(persona, topic))
         CallAlertHelper(applicationContext).postOutgoingCallNotification(
             persona = persona,
-            topic = topic
+            topic = topic,
+            callerNumber = callerNumber
         )
         runCatching {
             val launchIntent = Intent(applicationContext, MainActivity::class.java).apply {

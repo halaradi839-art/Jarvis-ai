@@ -138,6 +138,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     pitch = s.ttsPitch,
                     persona = s.aiPersona
                 )
+                telecomCallManager.updateCountryCode(s.contactCountryCode)
             }
         }
         viewModelScope.launch {
@@ -600,8 +601,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
             persona = persona
         )
 
+        val countryCode = settings.value.contactCountryCode
+        val formattedNumber = persona.formattedCallerNumber(countryCode)
+
         // Dispatch through Android Telecom framework (opens native Phone app when enabled!)
-        val handedToNativePhone = telecomCallManager.placeIncomingTelecomCall(persona, topic)
+        val handedToNativePhone = telecomCallManager.placeIncomingTelecomCall(persona, topic, countryCode)
 
         _uiState.update {
             it.copy(
@@ -612,13 +616,13 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     isMuted = false,
                     isSpeakerEnabled = true,
                     liveCaption = if (handedToNativePhone) {
-                        "Ringing in your Phone app (${persona.callerNumber})…"
+                        "Ringing in your Phone app ($formattedNumber)…"
                     } else {
-                        "Incoming voice call from ${persona.callerNumber}…"
+                        "Incoming voice call from $formattedNumber…"
                     },
                     direction = direction,
                     callerName = persona.displayName,
-                    callerNumber = persona.callerNumber,
+                    callerNumber = formattedNumber,
                     callerPersona = persona,
                     viaNativePhoneApp = handedToNativePhone
                 )
@@ -630,7 +634,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
         callAlertHelper.postIncomingCallNotification(
             callerName = persona.displayName,
-            callerNumber = persona.callerNumber,
+            callerNumber = formattedNumber,
             topic = topic
         )
     }
@@ -839,6 +843,8 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         val current = _uiState.value.callState
         if (current.phase == CallPhase.ACTIVE && current.callerPersona == persona) return
 
+        val countryCode = settings.value.contactCountryCode
+        val formattedNumber = persona.formattedCallerNumber(countryCode)
         viewModelScope.launch {
             preferences.selectPersona(persona)
         }
@@ -850,10 +856,10 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     durationSeconds = 0,
                     isMuted = false,
                     isSpeakerEnabled = true,
-                    liveCaption = "Connecting to ${persona.displayName} (${persona.callerNumber})…",
+                    liveCaption = "Connecting to ${persona.displayName} ($formattedNumber)…",
                     direction = "OUTGOING_CONTACT",
                     callerName = persona.displayName,
-                    callerNumber = persona.callerNumber,
+                    callerNumber = formattedNumber,
                     callerPersona = persona,
                     viaNativePhoneApp = fromTelecom
                 )
@@ -862,12 +868,26 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         acceptIncomingCall(fromTelecom = fromTelecom)
     }
 
+    fun updateContactCountryCode(countryCode: String) {
+        val normalized = AiPersona.normalizeCountryCode(countryCode)
+        viewModelScope.launch {
+            preferences.updateContactCountryCode(normalized)
+        }
+        telecomCallManager.updateCountryCode(normalized)
+        val updatedNumber = settings.value.aiPersona.formattedCallerNumber(normalized)
+        _uiState.update {
+            it.copy(snackMessage = "Country code set to $normalized · ${settings.value.aiPersona.shortName}: $updatedNumber")
+        }
+    }
+
     fun savePersonaContact(persona: AiPersona) {
-        val ok = callAlertHelper.savePersonaContact(persona)
+        val countryCode = settings.value.contactCountryCode
+        val formattedNumber = persona.formattedCallerNumber(countryCode)
+        val ok = callAlertHelper.savePersonaContact(persona, countryCode)
         _uiState.update {
             it.copy(
                 snackMessage = if (ok) {
-                    "Save ${persona.displayName} (${persona.callerNumber}) — then call with Jarvis Reborn Network."
+                    "Save ${persona.displayName} ($formattedNumber) — call with Jarvis Reborn Network anywhere."
                 } else {
                     "Contacts app is unavailable on this device."
                 }
@@ -1034,7 +1054,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 it.copy(
                     latestReply = persona.standbyGreeting,
                     errorBanner = null,
-                    snackMessage = "${persona.displayName} online (${persona.callerNumber})"
+                    snackMessage = "${persona.displayName} online (${persona.formattedCallerNumber(settings.value.contactCountryCode)})"
                 )
             }
             if (speakGreeting && settings.value.autoSpeak) {

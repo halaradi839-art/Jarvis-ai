@@ -2,6 +2,36 @@ package com.example.data
 
 import com.example.ui.theme.HudTheme
 
+data class CountryCodePreset(
+    val code: String,
+    val label: String,
+    val regionName: String
+)
+
+val GLOBAL_COUNTRY_CODES = listOf(
+    CountryCodePreset("+1", "US/CA", "United States / Canada"),
+    CountryCodePreset("+965", "KW", "Kuwait"),
+    CountryCodePreset("+44", "UK", "United Kingdom"),
+    CountryCodePreset("+971", "UAE", "United Arab Emirates"),
+    CountryCodePreset("+966", "KSA", "Saudi Arabia"),
+    CountryCodePreset("+20", "EG", "Egypt"),
+    CountryCodePreset("+91", "IN", "India"),
+    CountryCodePreset("+61", "AU", "Australia"),
+    CountryCodePreset("+49", "DE", "Germany"),
+    CountryCodePreset("+33", "FR", "France"),
+    CountryCodePreset("+34", "ES", "Spain"),
+    CountryCodePreset("+39", "IT", "Italy"),
+    CountryCodePreset("+90", "TR", "Turkey"),
+    CountryCodePreset("+81", "JP", "Japan"),
+    CountryCodePreset("+82", "KR", "South Korea"),
+    CountryCodePreset("+65", "SG", "Singapore"),
+    CountryCodePreset("+63", "PH", "Philippines"),
+    CountryCodePreset("+55", "BR", "Brazil"),
+    CountryCodePreset("+52", "MX", "Mexico"),
+    CountryCodePreset("+27", "ZA", "South Africa"),
+    CountryCodePreset("+234", "NG", "Nigeria")
+)
+
 enum class VoiceGender { MALE, FEMALE }
 
 enum class AiPersona(
@@ -117,13 +147,37 @@ enum class AiPersona(
         aliases = listOf("veronica", "v.e.r.o.n.i.c.a")
     );
 
+    /**
+     * Returns this AI persona's dialable global contact number formatted with
+     * the user's chosen country code (preserving the unique 555-010X suffix
+     * so Telecom routing matches the persona worldwide).
+     */
+    fun formattedCallerNumber(countryCode: String): String {
+        val code = normalizeCountryCode(countryCode)
+        val suffix = callerNumber.filter { it.isDigit() }.takeLast(7) // e.g. 5550101
+        val mid = suffix.take(3)
+        val last = suffix.takeLast(4)
+        return if (code == "+1") {
+            "+1-212-$mid-$last"
+        } else {
+            "$code-$mid-$last"
+        }
+    }
+
     companion object {
+        const val DEFAULT_COUNTRY_CODE = "+1"
+
+        fun normalizeCountryCode(raw: String?): String {
+            val digits = raw?.filter { it.isDigit() }?.take(4).orEmpty()
+            return if (digits.isEmpty()) DEFAULT_COUNTRY_CODE else "+$digits"
+        }
+
         fun fromName(raw: String?): AiPersona =
             entries.firstOrNull { it.name == raw } ?: JARVIS
 
         /**
-         * Matches a dialed phone number (e.g. "+12125550101", "212-555-0101", "5550101")
-         * against each AI persona's assigned contact number.
+         * Matches a dialed phone number from ANY country code (e.g. "+445550101",
+         * "+971-555-0101", "+1-212-555-0101", or "5550101") against each AI persona.
          */
         fun fromPhoneNumber(raw: String?): AiPersona? {
             val digits = raw?.filter { it.isDigit() }?.takeIf { it.length >= 7 } ?: return null

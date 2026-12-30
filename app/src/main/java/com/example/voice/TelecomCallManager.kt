@@ -30,18 +30,23 @@ class TelecomCallManager(private val context: Context) {
         PhoneAccountHandle(componentName, SELF_MANAGED_ACCOUNT_ID)
 
     init {
-        registerAccounts()
+        registerAccounts(AiPersona.DEFAULT_COUNTRY_CODE)
     }
 
-    private fun registerAccounts() {
+    fun updateCountryCode(countryCode: String) {
+        registerAccounts(countryCode)
+    }
+
+    private fun registerAccounts(countryCode: String) {
         val tm = telecomManager ?: return
+        val jarvisAddress = AiPersona.JARVIS.formattedCallerNumber(countryCode)
         try {
             // 1. System-managed Calling Account (appears in Phone app -> Calling Accounts!)
             val providerAccount = PhoneAccount.builder(callProviderHandle, "Jarvis Reborn Network")
                 .setCapabilities(PhoneAccount.CAPABILITY_CALL_PROVIDER)
                 .addSupportedUriScheme(PhoneAccount.SCHEME_TEL)
-                .setAddress(Uri.parse("tel:${AiPersona.JARVIS.callerNumber}"))
-                .setShortDescription("Call or receive live AI voice calls from Jarvis, Friday, Edith, Dum-E, Karen & Veronica in your Phone app")
+                .setAddress(Uri.parse("tel:$jarvisAddress"))
+                .setShortDescription("Call or receive global AI voice calls from Jarvis, Friday, Edith, Dum-E, Karen & Veronica in your Phone app")
                 .build()
             tm.registerPhoneAccount(providerAccount)
         } catch (e: Exception) {
@@ -79,12 +84,17 @@ class TelecomCallManager(private val context: Context) {
      * the native Android Phone app incoming call screen pops up with the AI's
      * name and phone number! Returns true if handed off to the native Phone UI.
      */
-    fun placeIncomingTelecomCall(persona: AiPersona, topic: String): Boolean {
+    fun placeIncomingTelecomCall(
+        persona: AiPersona,
+        topic: String,
+        countryCode: String = AiPersona.DEFAULT_COUNTRY_CODE
+    ): Boolean {
         val tm = telecomManager ?: return false
+        val formattedNumber = persona.formattedCallerNumber(countryCode)
         val extras = Bundle().apply {
-            putParcelable(TelecomManager.EXTRA_INCOMING_CALL_ADDRESS, Uri.parse("tel:${persona.callerNumber}"))
+            putParcelable(TelecomManager.EXTRA_INCOMING_CALL_ADDRESS, Uri.parse("tel:$formattedNumber"))
             putString(EXTRA_PERSONA_NAME, persona.name)
-            putString(EXTRA_CALLER_NUMBER, persona.callerNumber)
+            putString(EXTRA_CALLER_NUMBER, formattedNumber)
             putString(EXTRA_CALL_TOPIC, topic)
         }
 
@@ -92,7 +102,7 @@ class TelecomCallManager(private val context: Context) {
         if (isPhoneAppAccountEnabled()) {
             return try {
                 tm.addNewIncomingCall(callProviderHandle, extras)
-                Log.d(TAG, "Placed native Phone-app incoming call from ${persona.displayName} (${persona.callerNumber})")
+                Log.d(TAG, "Placed native Phone-app incoming call from ${persona.displayName} ($formattedNumber)")
                 true
             } catch (e: Exception) {
                 Log.w(TAG, "addNewIncomingCall(provider) failed", e)

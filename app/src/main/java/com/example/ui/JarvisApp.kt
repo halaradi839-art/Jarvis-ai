@@ -338,6 +338,8 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                                             requestNotifIfNeeded()
                                             viewModel.startOutgoingContactCall(persona)
                                         },
+                                        contactCountryCode = settings.contactCountryCode,
+                                        onUpdateContactCountryCode = { viewModel.updateContactCountryCode(it) },
                                         isWhatsAppInstalled = uiState.isWhatsAppInstalled,
                                         whatsappBotNumber = settings.whatsappBotNumber,
                                         onSaveWhatsAppBotNumber = { viewModel.updateWhatsAppBotNumber(it) },

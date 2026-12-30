@@ -357,7 +357,7 @@ fun SettingsScreen(
                                             maxLines = 1
                                         )
                                         Text(
-                                            text = persona.callerNumber,
+                                            text = persona.formattedCallerNumber(settings.contactCountryCode),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TextMuted,
                                             maxLines = 1

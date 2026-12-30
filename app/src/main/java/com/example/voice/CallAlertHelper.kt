@@ -193,7 +193,11 @@ class CallAlertHelper(private val context: Context) {
         }
     }
 
-    fun postOutgoingCallNotification(persona: AiPersona, topic: String) {
+    fun postOutgoingCallNotification(
+        persona: AiPersona,
+        topic: String,
+        callerNumber: String = persona.callerNumber
+    ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context,
@@ -215,7 +219,7 @@ class CallAlertHelper(private val context: Context) {
         )
         val notification = NotificationCompat.Builder(context, CALL_NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("${persona.displayName} · ${persona.callerNumber}")
+            .setContentTitle("${persona.displayName} · $callerNumber")
             .setContentText("Connected — tap to open live voice call")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -234,7 +238,11 @@ class CallAlertHelper(private val context: Context) {
      * Opens the native Android Contacts app pre-filled with this AI persona's
      * name and safe fictional contact number. Requires zero Contacts permissions.
      */
-    fun savePersonaContact(persona: AiPersona): Boolean {
+    fun savePersonaContact(
+        persona: AiPersona,
+        countryCode: String = AiPersona.DEFAULT_COUNTRY_CODE
+    ): Boolean {
+        val formattedNumber = persona.formattedCallerNumber(countryCode)
         return try {
             val intent = Intent(ContactsContract.Intents.Insert.ACTION).apply {
                 type = ContactsContract.RawContacts.CONTENT_TYPE
@@ -243,7 +251,7 @@ class CallAlertHelper(private val context: Context) {
                     ContactsContract.Intents.Insert.NAME,
                     "${persona.displayName} (Jarvis Reborn)"
                 )
-                putExtra(ContactsContract.Intents.Insert.PHONE, persona.callerNumber)
+                putExtra(ContactsContract.Intents.Insert.PHONE, formattedNumber)
                 putExtra(
                     ContactsContract.Intents.Insert.PHONE_TYPE,
                     ContactsContract.CommonDataKinds.Phone.TYPE_WORK
@@ -258,7 +266,7 @@ class CallAlertHelper(private val context: Context) {
                 )
                 putExtra(
                     ContactsContract.Intents.Insert.NOTES,
-                    "Call using 'Jarvis Reborn Network' in Phone > Settings > Calling accounts to talk live with ${persona.displayName}."
+                    "Global AI contact ($formattedNumber). Select 'Jarvis Reborn Network' in Phone > Settings > Calling accounts to call ${persona.displayName} anywhere worldwide."
                 )
             }
             context.startActivity(intent)

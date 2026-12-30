@@ -32,7 +32,8 @@ data class UserSettings(
     val buddyStyle: BuddyStyle = BuddyStyle.EXO_MECH,
     val buddySuit: BuddySuit = BuddySuit.CRIMSON_GOLD,
     val buddySize: BuddySize = BuddySize.MEDIUM,
-    val whatsappBotNumber: String = ""
+    val whatsappBotNumber: String = "",
+    val contactCountryCode: String = AiPersona.DEFAULT_COUNTRY_CODE
 )
 
 class JarvisPreferences(private val context: Context) {
@@ -51,6 +52,7 @@ class JarvisPreferences(private val context: Context) {
         val BUDDY_SUIT = stringPreferencesKey("buddy_suit")
         val BUDDY_SIZE = stringPreferencesKey("buddy_size")
         val WHATSAPP_BOT_NUMBER = stringPreferencesKey("whatsapp_bot_number")
+        val CONTACT_COUNTRY_CODE = stringPreferencesKey("contact_country_code")
     }
 
     val settingsFlow: Flow<UserSettings> = context.jarvisDataStore.data.map { prefs ->
@@ -70,7 +72,8 @@ class JarvisPreferences(private val context: Context) {
             buddyStyle = BuddyStyle.fromName(prefs[Keys.BUDDY_STYLE]),
             buddySuit = BuddySuit.fromName(prefs[Keys.BUDDY_SUIT]),
             buddySize = BuddySize.fromName(prefs[Keys.BUDDY_SIZE]),
-            whatsappBotNumber = prefs[Keys.WHATSAPP_BOT_NUMBER] ?: ""
+            whatsappBotNumber = prefs[Keys.WHATSAPP_BOT_NUMBER] ?: "",
+            contactCountryCode = AiPersona.normalizeCountryCode(prefs[Keys.CONTACT_COUNTRY_CODE])
         )
     }
 
@@ -120,6 +123,11 @@ class JarvisPreferences(private val context: Context) {
 
     suspend fun updateWhatsAppBotNumber(number: String) {
         context.jarvisDataStore.edit { it[Keys.WHATSAPP_BOT_NUMBER] = number.trim().take(24) }
+    }
+
+    suspend fun updateContactCountryCode(countryCode: String) {
+        val normalized = AiPersona.normalizeCountryCode(countryCode)
+        context.jarvisDataStore.edit { it[Keys.CONTACT_COUNTRY_CODE] = normalized }
     }
 
     suspend fun selectPersona(persona: AiPersona) {
