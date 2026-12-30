@@ -334,7 +334,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(isProcessing = true, streamingText = "") }
                 refreshVisualState()
                 try {
-                    val historySnapshot = messages.value.dropLast(1)
+                    val historySnapshot = messages.value.filter { it.id != savedUser }
                     val fullText = aiRepository.sendMessageStream(
                         userName = settings.value.userName,
                         persona = settings.value.aiPersona,
@@ -366,7 +366,17 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                     throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "Firebase AI Logic error", e)
-                    handleAiError(e.localizedMessage ?: "Unable to reach Jarvis core.", fromCall)
+                    val rawMsg = e.localizedMessage?.trim().orEmpty()
+                    val displayMsg = when {
+                        rawMsg.contains("Default FirebaseApp is not initialized", ignoreCase = true) ->
+                            "This APK was built without app/google-services.json. Add app/google-services.json (or the GOOGLE_SERVICES_JSON GitHub secret) and rebuild."
+                        rawMsg.contains("app check", ignoreCase = true) ||
+                            rawMsg.contains("403") ->
+                            "Firebase App Check error: ${rawMsg.ifBlank { "Request blocked." }}"
+                        rawMsg.isNotBlank() -> rawMsg
+                        else -> "Unable to reach Jarvis core."
+                    }
+                    handleAiError(displayMsg, fromCall)
                 } finally {
                     _uiState.update { it.copy(isProcessing = false, streamingText = "") }
                     refreshVisualState()

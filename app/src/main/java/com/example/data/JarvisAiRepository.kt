@@ -128,6 +128,35 @@ class JarvisAiRepository {
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
 
+    private fun buildSanitizedHistory(history: List<MessageEntity>): List<Content> {
+        val merged = mutableListOf<Pair<String, String>>()
+        for (msg in history) {
+            if (msg.isError || msg.text.isBlank()) continue
+            val role = if (msg.role == "user") "user" else "model"
+            val trimmed = msg.text.trim()
+            if (merged.isEmpty()) {
+                if (role == "user") {
+                    merged.add(role to trimmed)
+                }
+            } else if (merged.last().first == role) {
+                val prev = merged.removeAt(merged.lastIndex)
+                merged.add(role to "${prev.second}\n$trimmed")
+            } else {
+                merged.add(role to trimmed)
+            }
+        }
+        if (merged.isNotEmpty() && merged.last().first == "user") {
+            merged.removeAt(merged.lastIndex)
+        }
+        val capped = if (merged.size > 16) {
+            val tail = merged.takeLast(16)
+            if (tail.firstOrNull()?.first == "model") tail.drop(1) else tail
+        } else {
+            merged
+        }
+        return capped.map { (role, text) -> content(role) { text(text) } }
+    }
+
     suspend fun sendMessageStream(
         userName: String,
         persona: AiPersona,
@@ -135,13 +164,7 @@ class JarvisAiRepository {
         prompt: String,
         onChunk: (accumulated: String) -> Unit
     ): String {
-        val sdkHistory = history
-            .filter { !it.isError && it.text.isNotBlank() }
-            .takeLast(18)
-            .map { msg ->
-                val role = if (msg.role == "user") "user" else "model"
-                content(role) { text(msg.text) }
-            }
+        val sdkHistory = buildSanitizedHistory(history)
 
         return runWithFallback(userName, persona) { model ->
             val chat = model.startChat(history = sdkHistory)
