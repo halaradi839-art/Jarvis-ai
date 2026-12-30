@@ -9,6 +9,7 @@ import com.example.buddy.BuddyOverlayService
 import com.example.buddy.BuddyOverlayState
 import com.example.buddy.BuddySize
 import com.example.buddy.BuddyStyle
+import com.example.buddy.BuddySuit
 import com.example.core.ApiKeyStore
 import com.example.core.AppCheckStatus
 import com.example.core.CustomApiConfig
@@ -73,6 +74,7 @@ data class JarvisUiState(
     val errorBanner: String? = null,
     val isProcessing: Boolean = false,
     val isSettingsOpen: Boolean = false,
+    val isSuitMenuOpen: Boolean = false,
     val callState: CallState = CallState(),
     val scheduledCallback: ScheduledCallback? = null,
     val pendingMicAction: Boolean = false,
@@ -220,6 +222,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openSettings(open: Boolean) {
         _uiState.update { it.copy(isSettingsOpen = open) }
+    }
+
+    fun openSuitMenu(open: Boolean) {
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+        _uiState.update { it.copy(isSuitMenuOpen = open) }
     }
 
     fun dismissError() {
@@ -846,6 +853,15 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun updateBuddySuit(suit: BuddySuit) {
+        callAlertHelper.pulseClick(settings.value.hapticsEnabled)
+        viewModelScope.launch {
+            preferences.updateBuddySuit(suit)
+            syncRunningBuddyOverlay(suitOverride = suit)
+            _uiState.update { it.copy(snackMessage = "Suit equipped: ${suit.displayName}") }
+        }
+    }
+
     fun updateBuddySize(size: BuddySize) {
         callAlertHelper.pulseClick(settings.value.hapticsEnabled)
         viewModelScope.launch {
@@ -856,6 +872,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun syncRunningBuddyOverlay(
         styleOverride: BuddyStyle? = null,
+        suitOverride: BuddySuit? = null,
         sizeOverride: BuddySize? = null,
         themeOverride: HudTheme? = null,
         personaOverride: AiPersona? = null
@@ -867,6 +884,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         BuddyOverlayService.startOrUpdate(
             context = getApplication(),
             style = styleOverride ?: s.buddyStyle,
+            suit = suitOverride ?: s.buddySuit,
             size = sizeOverride ?: s.buddySize,
             accentColor = resolvedTheme.primary.toArgb(),
             personaName = resolvedPersona.displayName,

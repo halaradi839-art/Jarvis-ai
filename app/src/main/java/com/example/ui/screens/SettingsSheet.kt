@@ -67,6 +67,7 @@ import com.example.R
 import com.example.buddy.BuddySettingsCard
 import com.example.buddy.BuddySize
 import com.example.buddy.BuddyStyle
+import com.example.buddy.BuddySuit
 import com.example.core.AppCheckStatus
 import com.example.core.CustomApiConfig
 import com.example.data.AiPersona
@@ -90,6 +91,7 @@ fun SettingsScreen(
     onUpdatePhoneNumber: (String) -> Unit,
     onUpdateHudTheme: (HudTheme) -> Unit,
     onUpdateBuddyStyle: (BuddyStyle) -> Unit,
+    onUpdateBuddySuit: (BuddySuit) -> Unit,
     onUpdateBuddySize: (BuddySize) -> Unit,
     onRequestNotifications: () -> Unit,
     onSelectPersona: (AiPersona) -> Unit,
@@ -277,12 +279,14 @@ fun SettingsScreen(
                 }
             }
 
-            // Full-body Floating Screen Buddy & Lockscreen Companion Card
+            // Full-body Pixel-Art Buddy & Suit Menu Card
             BuddySettingsCard(
                 buddyStyle = settings.buddyStyle,
+                buddySuit = settings.buddySuit,
                 buddySize = settings.buddySize,
                 personaName = settings.aiPersona.displayName,
                 onStyleChange = onUpdateBuddyStyle,
+                onSuitChange = onUpdateBuddySuit,
                 onSizeChange = onUpdateBuddySize,
                 onBeforeStartOverlay = onRequestNotifications
             )

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -39,10 +40,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -58,9 +61,11 @@ import com.example.ui.theme.VoidBlack
 @Composable
 fun BuddySettingsCard(
     buddyStyle: BuddyStyle,
+    buddySuit: BuddySuit,
     buddySize: BuddySize,
     personaName: String,
     onStyleChange: (BuddyStyle) -> Unit,
+    onSuitChange: (BuddySuit) -> Unit,
     onSizeChange: (BuddySize) -> Unit,
     onBeforeStartOverlay: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -80,7 +85,11 @@ fun BuddySettingsCard(
         modifier = modifier
             .fillMaxWidth()
             .widthIn(max = 600.dp),
-        borderColor = if (isOverlayRunning) SignalEmerald.copy(alpha = 0.65f) else hudColors.hairlineBorder
+        borderColor = when {
+            isOverlayRunning -> SignalEmerald.copy(alpha = 0.65f)
+            buddySuit.isSymbiote -> Color.White.copy(alpha = 0.45f)
+            else -> hudColors.hairlineBorder
+        }
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -88,7 +97,7 @@ fun BuddySettingsCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "SCREEN BUDDY (FULL BODY)",
+                text = "PIXEL BUDDY & SUIT MENU",
                 style = MaterialTheme.typography.labelLarge,
                 color = if (isOverlayRunning) SignalEmerald else hudColors.primary
             )
@@ -100,28 +109,32 @@ fun BuddySettingsCard(
         }
         Spacer(modifier = Modifier.height(6.dp))
         Text(
-            text = "Animated full-body holographic buddy you can drag over all apps and your home screen.",
+            text = "Dynamic pixel-art full-body buddy you can float over all apps and your home screen. Pick any armor below — including King in Black.",
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary
         )
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Live animated full-body preview stage
+        // Live animated pixel-art stage
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(210.dp)
+                .height(232.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            VoidBlack.copy(alpha = 0.85f),
-                            hudColors.primary.copy(alpha = 0.14f),
-                            VoidBlack.copy(alpha = 0.9f)
-                        )
+                        colors = if (buddySuit.isSymbiote) {
+                            listOf(Color(0xFF0A0A0F), Color(0xFF20202D), Color(0xFF09090D))
+                        } else {
+                            listOf(Color(0xFF2C3B47), Color(0xFF4F6676), Color(0xFF27343F))
+                        }
                     )
                 )
-                .border(1.dp, hudColors.hairlineBorder, RoundedCornerShape(16.dp)),
+                .border(
+                    width = 1.dp,
+                    color = if (buddySuit.isSymbiote) Color.White.copy(alpha = 0.35f) else hudColors.hairlineBorder,
+                    shape = RoundedCornerShape(16.dp)
+                ),
             contentAlignment = Alignment.Center
         ) {
             AndroidView(
@@ -129,7 +142,7 @@ fun BuddySettingsCard(
                     BuddyOverlayView(
                         context = ctx,
                         buddyStyle = buddyStyle,
-                        accentColor = accentArgb,
+                        buddySuit = buddySuit,
                         showCloseChip = false,
                         interactive = true,
                         onTapBuddy = { /* Wave boost handled inside view */ }
@@ -137,18 +150,52 @@ fun BuddySettingsCard(
                 },
                 update = { view ->
                     view.buddyStyle = buddyStyle
-                    view.accentColor = accentArgb
+                    view.buddySuit = buddySuit
+                    view.invalidate()
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(200.dp)
+                    .height(220.dp)
                     .testTag("buddy_live_preview")
             )
+
+            // Active suit badge overlay inside preview stage
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(VoidBlack.copy(alpha = 0.72f))
+                    .border(
+                        1.dp,
+                        if (buddySuit.isSymbiote) Color.White.copy(alpha = 0.6f) else Color(buddySuit.coreGlow).copy(alpha = 0.65f),
+                        RoundedCornerShape(999.dp)
+                    )
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = buddySuit.displayName.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (buddySuit.isSymbiote) Color.White else Color(buddySuit.coreGlow)
+                )
+            }
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "CHARACTER STYLE",
+            text = "SUIT MENU / ARMORY",
+            style = MaterialTheme.typography.labelSmall,
+            color = TextMuted
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        SuitMenuGrid(
+            selectedSuit = buddySuit,
+            onSuitSelected = onSuitChange
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        Text(
+            text = "CHARACTER MODE",
             style = MaterialTheme.typography.labelSmall,
             color = TextMuted
         )
@@ -174,7 +221,7 @@ fun BuddySettingsCard(
                             shape = RoundedCornerShape(12.dp)
                         )
                         .clickable { onStyleChange(style) }
-                        .padding(horizontal = 8.dp, vertical = 12.dp)
+                        .padding(horizontal = 6.dp, vertical = 12.dp)
                         .testTag("buddy_style_${style.name.lowercase()}")
                 ) {
                     Text(
@@ -189,6 +236,7 @@ fun BuddySettingsCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -262,6 +310,7 @@ fun BuddySettingsCard(
                     BuddyOverlayService.startOrUpdate(
                         context = context,
                         style = buddyStyle,
+                        suit = buddySuit,
                         size = buddySize,
                         accentColor = accentArgb,
                         personaName = personaName
@@ -302,6 +351,7 @@ fun BuddySettingsCard(
                     LockscreenBuddyActivity.createIntent(
                         context = context,
                         style = buddyStyle,
+                        suit = buddySuit,
                         accentColor = accentArgb,
                         personaName = personaName
                     )
@@ -334,5 +384,114 @@ fun BuddySettingsCard(
             style = MaterialTheme.typography.bodySmall,
             color = TextMuted
         )
+    }
+}
+
+@Composable
+fun SuitMenuGrid(
+    selectedSuit: BuddySuit,
+    onSuitSelected: (BuddySuit) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        BuddySuit.entries.chunked(2).forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                pair.forEach { suit ->
+                    val selected = suit == selectedSuit
+                    val accent = if (suit.isSymbiote) Color.White else Color(suit.coreGlow)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(
+                                when {
+                                    selected && suit.isSymbiote -> Color(0xFF1A1A26)
+                                    selected -> Color(suit.primaryDark).copy(alpha = 0.55f)
+                                    else -> VoidBlack.copy(alpha = 0.55f)
+                                }
+                            )
+                            .border(
+                                width = if (selected) 1.8.dp else 1.dp,
+                                color = if (selected) accent else Color.White.copy(alpha = 0.14f),
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            .clickable { onSuitSelected(suit) }
+                            .padding(horizontal = 8.dp, vertical = 8.dp)
+                            .testTag("suit_option_${suit.name.lowercase()}")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 48.dp, height = 62.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (suit.isSymbiote) Color(0xFF0A0A10)
+                                    else Color(0xFF334452)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            AndroidView(
+                                factory = { ctx ->
+                                    BuddyOverlayView(
+                                        context = ctx,
+                                        buddyStyle = BuddyStyle.EXO_MECH,
+                                        buddySuit = suit,
+                                        showCloseChip = false,
+                                        showShadow = false,
+                                        animate = false,
+                                        interactive = false
+                                    )
+                                },
+                                update = { view ->
+                                    view.buddySuit = suit
+                                    view.invalidate()
+                                },
+                                modifier = Modifier.size(width = 46.dp, height = 60.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = suit.displayName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) accent else TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = "Selected suit",
+                                        tint = accent,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = suit.tagline,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextMuted,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                if (pair.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
     }
 }

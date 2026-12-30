@@ -2,28 +2,29 @@ package com.example.buddy
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.abs
 
 /**
- * Lightweight animated View displaying the full-body holographic buddy.
- * Supports smooth drag callbacks, tap-to-wave/open, and optional corner close chip.
+ * Lightweight animated View displaying the crisp pixel-art full-body buddy sprite.
+ * Supports drag callbacks, tap-to-wave/open, optional shadow/close chip, and live suit switching.
  */
 class BuddyOverlayView(
     context: Context,
-    var buddyStyle: BuddyStyle = BuddyStyle.DUO,
-    var accentColor: Int = Color.rgb(0, 229, 255),
+    var buddyStyle: BuddyStyle = BuddyStyle.EXO_MECH,
+    var buddySuit: BuddySuit = BuddySuit.CRIMSON_GOLD,
     var showCloseChip: Boolean = false,
+    var showShadow: Boolean = true,
+    private val animate: Boolean = true,
     private val interactive: Boolean = false,
     private val onTapBuddy: (() -> Unit)? = null,
     private val onCloseTapped: (() -> Unit)? = null,
     private val onDragBy: ((dx: Float, dy: Float) -> Unit)? = null
 ) : View(context) {
 
-    private val renderer = BuddyRenderer()
+    private val renderer = PixelArmorRenderer()
     private val startMs = SystemClock.elapsedRealtime()
     private var waveUntilMs = 0L
 
@@ -35,22 +36,22 @@ class BuddyOverlayView(
 
     private val frameRunnable = object : Runnable {
         override fun run() {
-            if (isAttachedToWindow && visibility == VISIBLE) {
+            if (isAttachedToWindow && visibility == VISIBLE && animate) {
                 invalidate()
-                postDelayed(this, 33L) // ~30fps smooth & battery friendly over all apps
+                postDelayed(this, 66L) // ~15fps crisp pixel-art animation, ultra low battery
             }
         }
     }
 
     fun triggerWave() {
-        waveUntilMs = SystemClock.elapsedRealtime() + 1800L
+        waveUntilMs = SystemClock.elapsedRealtime() + 1400L
         invalidate()
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         removeCallbacks(frameRunnable)
-        post(frameRunnable)
+        if (animate) post(frameRunnable)
     }
 
     override fun onDetachedFromWindow() {
@@ -61,9 +62,9 @@ class BuddyOverlayView(
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val now = SystemClock.elapsedRealtime()
-        val timeSec = (now - startMs) / 1000f
+        val timeSec = if (animate) (now - startMs) / 1000f else 0f
         val waveBoost = if (now < waveUntilMs) {
-            ((waveUntilMs - now) / 1800f).coerceIn(0f, 1f)
+            ((waveUntilMs - now) / 1400f).coerceIn(0f, 1f)
         } else {
             0f
         }
@@ -72,10 +73,11 @@ class BuddyOverlayView(
             width = width.toFloat(),
             height = height.toFloat(),
             style = buddyStyle,
+            suit = buddySuit,
             timeSec = timeSec,
-            accentColor = accentColor,
             waveBoost = waveBoost,
-            showCloseChip = showCloseChip
+            showCloseChip = showCloseChip,
+            showShadow = showShadow
         )
     }
 

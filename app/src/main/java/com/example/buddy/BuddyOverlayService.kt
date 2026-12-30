@@ -43,7 +43,8 @@ class BuddyOverlayService : Service() {
     private var overlayView: BuddyOverlayView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
 
-    private var currentStyle: BuddyStyle = BuddyStyle.DUO
+    private var currentStyle: BuddyStyle = BuddyStyle.EXO_MECH
+    private var currentSuit: BuddySuit = BuddySuit.CRIMSON_GOLD
     private var currentSize: BuddySize = BuddySize.MEDIUM
     private var currentAccent: Int = Color.rgb(0, 229, 255)
     private var currentPersonaName: String = "J.A.R.V.I.S."
@@ -65,6 +66,9 @@ class BuddyOverlayService : Service() {
 
         intent?.getStringExtra(EXTRA_STYLE)?.let {
             currentStyle = BuddyStyle.fromName(it)
+        }
+        intent?.getStringExtra(EXTRA_SUIT)?.let {
+            currentSuit = BuddySuit.fromName(it)
         }
         intent?.getStringExtra(EXTRA_SIZE)?.let {
             currentSize = BuddySize.fromName(it)
@@ -145,7 +149,7 @@ class BuddyOverlayService : Service() {
         val view = BuddyOverlayView(
             context = this,
             buddyStyle = currentStyle,
-            accentColor = currentAccent,
+            buddySuit = currentSuit,
             showCloseChip = true,
             interactive = true,
             onTapBuddy = { openMainApp() },
@@ -179,7 +183,7 @@ class BuddyOverlayService : Service() {
         val screenH = resources.displayMetrics.heightPixels
 
         view.buddyStyle = currentStyle
-        view.accentColor = currentAccent
+        view.buddySuit = currentSuit
         view.invalidate()
 
         params.width = widthPx
@@ -271,6 +275,7 @@ class BuddyOverlayService : Service() {
             LockscreenBuddyActivity.createIntent(
                 context = this,
                 style = currentStyle,
+                suit = currentSuit,
                 accentColor = currentAccent,
                 personaName = currentPersonaName
             ),
@@ -289,7 +294,7 @@ class BuddyOverlayService : Service() {
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle("$currentPersonaName Buddy Active")
-            .setContentText("${currentStyle.label} • Tap Lockscreen View while locked")
+            .setContentText("${currentSuit.displayName} • Tap Lockscreen View while locked")
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setOngoing(true)
@@ -312,6 +317,7 @@ class BuddyOverlayService : Service() {
         const val ACTION_STOP = "com.example.buddy.ACTION_STOP"
 
         const val EXTRA_STYLE = "extra_buddy_style"
+        const val EXTRA_SUIT = "extra_buddy_suit"
         const val EXTRA_SIZE = "extra_buddy_size"
         const val EXTRA_ACCENT_COLOR = "extra_buddy_accent"
         const val EXTRA_PERSONA_NAME = "extra_buddy_persona_name"
@@ -319,6 +325,7 @@ class BuddyOverlayService : Service() {
         fun startOrUpdate(
             context: Context,
             style: BuddyStyle,
+            suit: BuddySuit,
             size: BuddySize,
             accentColor: Int,
             personaName: String,
@@ -327,6 +334,7 @@ class BuddyOverlayService : Service() {
             val intent = Intent(context, BuddyOverlayService::class.java).apply {
                 action = if (isUpdateOnly) ACTION_UPDATE else ACTION_START
                 putExtra(EXTRA_STYLE, style.name)
+                putExtra(EXTRA_SUIT, suit.name)
                 putExtra(EXTRA_SIZE, size.name)
                 putExtra(EXTRA_ACCENT_COLOR, accentColor)
                 putExtra(EXTRA_PERSONA_NAME, personaName)

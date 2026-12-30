@@ -57,6 +57,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.buddy.SuitMenuScreen
 import com.example.ui.screens.CallOverlay
 import com.example.ui.screens.CallsScreen
 import com.example.ui.screens.CommsScreen
@@ -137,6 +138,7 @@ fun JarvisApp(viewModel: JarvisViewModel) {
     BackHandler(
         enabled = uiState.activeTab != JarvisTab.CORE &&
             !uiState.isSettingsOpen &&
+            !uiState.isSuitMenuOpen &&
             uiState.callState.phase == CallPhase.IDLE
     ) {
         viewModel.selectTab(JarvisTab.CORE)
@@ -272,6 +274,7 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                                             viewModel.triggerIncomingCallNow()
                                         },
                                         onCancelCallback = { viewModel.cancelScheduledCallback() },
+                                        onOpenSuitMenu = { viewModel.openSuitMenu(true) },
                                         onOpenSettings = { viewModel.openSettings(true) },
                                         onReplayLatest = { viewModel.replayMessage(uiState.latestReply) },
                                         onDismissError = { viewModel.dismissError() }
@@ -335,6 +338,7 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                     onUpdatePhoneNumber = viewModel::updatePhoneNumber,
                     onUpdateHudTheme = viewModel::updateHudTheme,
                     onUpdateBuddyStyle = viewModel::updateBuddyStyle,
+                    onUpdateBuddySuit = viewModel::updateBuddySuit,
                     onUpdateBuddySize = viewModel::updateBuddySize,
                     onRequestNotifications = { requestNotifIfNeeded() },
                     onSelectPersona = { viewModel.selectPersona(it) },
@@ -346,6 +350,22 @@ fun JarvisApp(viewModel: JarvisViewModel) {
                     onUpdateHaptics = viewModel::updateHaptics,
                     onTestVoice = viewModel::testVoice,
                     onClose = { viewModel.openSettings(false) }
+                )
+            }
+
+            // 1-Tap Suit Menu / Armory full-screen overlay
+            AnimatedVisibility(
+                visible = uiState.isSuitMenuOpen,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                SuitMenuScreen(
+                    settings = settings,
+                    onStyleChange = viewModel::updateBuddyStyle,
+                    onSuitChange = viewModel::updateBuddySuit,
+                    onSizeChange = viewModel::updateBuddySize,
+                    onRequestNotifications = { requestNotifIfNeeded() },
+                    onClose = { viewModel.openSuitMenu(false) }
                 )
             }
 

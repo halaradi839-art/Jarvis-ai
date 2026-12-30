@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -94,6 +95,7 @@ fun CoreScreen(
     onSendCommand: (String) -> Unit,
     onCallMeNow: () -> Unit,
     onCancelCallback: () -> Unit,
+    onOpenSuitMenu: () -> Unit,
     onOpenSettings: () -> Unit,
     onReplayLatest: () -> Unit,
     onDismissError: () -> Unit,
@@ -153,6 +155,17 @@ fun CoreScreen(
                     label = statusLabel,
                     dotColor = statusColor
                 )
+                IconButton(
+                    onClick = onOpenSuitMenu,
+                    modifier = Modifier.testTag("open_suit_menu_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Shield,
+                        contentDescription = "Open Suit Menu",
+                        tint = hudColors.primaryGlow,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier.testTag("settings_button")

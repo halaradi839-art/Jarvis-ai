@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -63,8 +65,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * Full-body holographic companion activity configured to display cleanly over the Android lockscreen.
- * Launched from the lockscreen notification action or from Settings preview.
+ * Full-body pixel-art companion activity displayed cleanly over the Android lockscreen.
+ * Includes a live horizontal Suit Menu strip featuring Crimson Gold, King in Black, and more.
  */
 class LockscreenBuddyActivity : ComponentActivity() {
 
@@ -88,6 +90,7 @@ class LockscreenBuddyActivity : ComponentActivity() {
         )
 
         val initialStyle = BuddyStyle.fromName(intent?.getStringExtra(EXTRA_STYLE))
+        val initialSuit = BuddySuit.fromName(intent?.getStringExtra(EXTRA_SUIT))
         val accentColor = intent?.getIntExtra(EXTRA_ACCENT_COLOR, AndroidColor.rgb(0, 229, 255))
             ?: AndroidColor.rgb(0, 229, 255)
         val personaName = intent?.getStringExtra(EXTRA_PERSONA_NAME)?.takeIf { it.isNotBlank() }
@@ -96,6 +99,7 @@ class LockscreenBuddyActivity : ComponentActivity() {
         setContent {
             LockscreenBuddyContent(
                 initialStyle = initialStyle,
+                initialSuit = initialSuit,
                 accentColor = accentColor,
                 personaName = personaName,
                 onOpenJarvis = {
@@ -112,17 +116,20 @@ class LockscreenBuddyActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_STYLE = "extra_lockscreen_buddy_style"
+        const val EXTRA_SUIT = "extra_lockscreen_buddy_suit"
         const val EXTRA_ACCENT_COLOR = "extra_lockscreen_buddy_accent"
         const val EXTRA_PERSONA_NAME = "extra_lockscreen_buddy_persona"
 
         fun createIntent(
             context: Context,
             style: BuddyStyle,
+            suit: BuddySuit,
             accentColor: Int,
             personaName: String
         ): Intent = Intent(context, LockscreenBuddyActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_STYLE, style.name)
+            putExtra(EXTRA_SUIT, suit.name)
             putExtra(EXTRA_ACCENT_COLOR, accentColor)
             putExtra(EXTRA_PERSONA_NAME, personaName)
         }
@@ -132,15 +139,19 @@ class LockscreenBuddyActivity : ComponentActivity() {
 @Composable
 private fun LockscreenBuddyContent(
     initialStyle: BuddyStyle,
+    initialSuit: BuddySuit,
     accentColor: Int,
     personaName: String,
     onOpenJarvis: () -> Unit,
     onClose: () -> Unit
 ) {
     var activeStyle by remember { mutableStateOf(initialStyle) }
+    var activeSuit by remember { mutableStateOf(initialSuit) }
     var clockText by remember { mutableStateOf(formatTimeNow()) }
     var dateText by remember { mutableStateOf(formatDateNow()) }
-    val composeAccent = remember(accentColor) { Color(accentColor) }
+    val composeAccent = remember(activeSuit, accentColor) {
+        if (activeSuit.isSymbiote) Color(activeSuit.trimHi) else Color(activeSuit.coreGlow)
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -155,11 +166,11 @@ private fun LockscreenBuddyContent(
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
-                    colors = listOf(
-                        VoidBlack,
-                        DeepSlate,
-                        VoidBlack
-                    )
+                    colors = if (activeSuit.isSymbiote) {
+                        listOf(Color(0xFF050508), Color(0xFF14141D), Color(0xFF06060A))
+                    } else {
+                        listOf(VoidBlack, DeepSlate, VoidBlack)
+                    }
                 )
             )
             .safeDrawingPadding()
@@ -167,10 +178,10 @@ private fun LockscreenBuddyContent(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = clockText,
                 fontSize = 54.sp,
@@ -184,28 +195,29 @@ private fun LockscreenBuddyContent(
                 color = composeAccent.copy(alpha = 0.85f),
                 letterSpacing = 2.sp
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "$personaName • ${activeStyle.label.uppercase(Locale.getDefault())}",
+                text = "$personaName • ${activeSuit.displayName.uppercase(Locale.getDefault())}",
                 style = MaterialTheme.typography.labelMedium,
                 color = TextSecondary
             )
 
-            // Full-body interactive animated holographic companion
+            // Full-body crisp pixel-art interactive buddy
             AndroidView(
                 factory = { ctx ->
                     BuddyOverlayView(
                         context = ctx,
                         buddyStyle = activeStyle,
-                        accentColor = accentColor,
+                        buddySuit = activeSuit,
                         showCloseChip = false,
                         interactive = true,
-                        onTapBuddy = { /* Triggers wave animation automatically */ }
+                        onTapBuddy = { /* Wave triggered in view */ }
                     )
                 },
                 update = { view ->
                     view.buddyStyle = activeStyle
-                    view.accentColor = accentColor
+                    view.buddySuit = activeSuit
+                    view.invalidate()
                 },
                 modifier = Modifier
                     .weight(1f)
@@ -214,36 +226,69 @@ private fun LockscreenBuddyContent(
                     .testTag("lockscreen_buddy_canvas")
             )
 
-            // Quick style switcher pills
+            // Horizontal Suit Menu strip right on lockscreen
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(bottom = 16.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(bottom = 10.dp)
             ) {
-                BuddyStyle.entries.forEach { style ->
-                    val selected = style == activeStyle
+                BuddySuit.entries.forEach { suit ->
+                    val selected = suit == activeSuit
+                    val borderTint = if (suit.isSymbiote) Color.White else Color(suit.coreGlow)
                     Surface(
-                        color = if (selected) composeAccent.copy(alpha = 0.2f) else DeepSlate.copy(alpha = 0.7f),
+                        color = if (selected) borderTint.copy(alpha = 0.18f) else DeepSlate.copy(alpha = 0.72f),
                         border = BorderStroke(
-                            1.dp,
-                            if (selected) composeAccent else Color.White.copy(alpha = 0.16f)
+                            if (selected) 1.5.dp else 1.dp,
+                            if (selected) borderTint else Color.White.copy(alpha = 0.16f)
                         ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
-                            .clickable { activeStyle = style }
-                            .testTag("lockscreen_style_${style.name.lowercase()}")
+                            .clickable { activeSuit = suit }
+                            .testTag("lockscreen_suit_${suit.name.lowercase()}")
                     ) {
                         Text(
-                            text = style.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (selected) composeAccent else TextSecondary,
+                            text = suit.displayName,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) borderTint else TextSecondary,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                         )
                     }
                 }
             }
 
-            // Primary action buttons
+            // Style pills
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(bottom = 14.dp)
+            ) {
+                BuddyStyle.entries.forEach { style ->
+                    val selected = style == activeStyle
+                    Surface(
+                        color = if (selected) composeAccent.copy(alpha = 0.2f) else DeepSlate.copy(alpha = 0.65f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) composeAccent else Color.White.copy(alpha = 0.15f)
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { activeStyle = style }
+                            .testTag("lockscreen_style_${style.name.lowercase()}")
+                    ) {
+                        Text(
+                            text = style.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (selected) composeAccent else TextSecondary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp)
+                        )
+                    }
+                }
+            }
+
+            // Action row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
