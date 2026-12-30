@@ -83,6 +83,9 @@ jobs:
             echo "::error::app/google-services.json is missing! Upload it to app/google-services.json in this repo or add it as a GitHub Actions secret named GOOGLE_SERVICES_JSON."
             exit 1
           fi
+          if [ ! -s app/src/main/res/values/firebase_applet_config.xml ]; then
+            echo "::warning::app/src/main/res/values/firebase_applet_config.xml is missing; APK will use Debug Token mode for App Check."
+          fi
 
       - name: Build Debug APK
         run: |

@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.AppCheckStatus
 import com.example.data.AiPersona
 import com.example.data.CallLogEntity
 import com.example.data.JarvisAiRepository
@@ -372,7 +373,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                             "This APK was built without app/google-services.json. Add app/google-services.json (or the GOOGLE_SERVICES_JSON GitHub secret) and rebuild."
                         rawMsg.contains("app check", ignoreCase = true) ||
                             rawMsg.contains("403") ->
-                            "Firebase App Check error: ${rawMsg.ifBlank { "Request blocked." }}"
+                            "Firebase App Check error [${AppCheckStatus.activeProviderLabel}]: ${rawMsg.ifBlank { "Request blocked." }} Open Settings to copy your phone's debug token."
                         rawMsg.isNotBlank() -> rawMsg
                         else -> "Unable to reach Jarvis core."
                     }

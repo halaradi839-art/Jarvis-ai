@@ -51,7 +51,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.platform.LocalContext
+import com.example.BuildConfig
 import com.example.R
+import com.example.core.AppCheckStatus
 import com.example.data.AiPersona
 import com.example.data.UserSettings
 import com.example.ui.components.HudGlassCard
@@ -459,6 +467,82 @@ fun SettingsScreen(
                     checked = settings.hapticsEnabled,
                     onCheckedChange = onUpdateHaptics
                 )
+            }
+
+            if (BuildConfig.DEBUG) {
+                val context = LocalContext.current
+                var useDeviceDebug by remember {
+                    mutableStateOf(AppCheckStatus.isDeviceDebugModeEnabled(context))
+                }
+                var debugToken by remember {
+                    mutableStateOf(
+                        if (useDeviceDebug || AppCheckStatus.activeProviderLabel.startsWith("Debug")) {
+                            runCatching { AppCheckStatus.readOrCreateDeviceDebugToken(context) }.getOrNull().orEmpty()
+                        } else {
+                            ""
+                        }
+                    )
+                }
+                HudGlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 600.dp)
+                ) {
+                    Text(
+                        text = "FIREBASE APP CHECK",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = hudColors.primary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Active mode: ${AppCheckStatus.activeProviderLabel}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextPrimary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    ToggleRow(
+                        title = "Use Phone Debug Token",
+                        subtitle = "For sideloaded APKs (restart app after toggling)",
+                        checked = useDeviceDebug,
+                        onCheckedChange = { enabled ->
+                            useDeviceDebug = enabled
+                            debugToken = AppCheckStatus.setDeviceDebugMode(context, enabled).orEmpty()
+                            Toast.makeText(
+                                context,
+                                if (enabled) "Debug token mode ON — copy token, add to Firebase, then restart app."
+                                else "Restart app to switch back to reCAPTCHA Enterprise.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    )
+                    if (debugToken.isNotBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = debugToken,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = hudColors.primaryGlow
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("App Check Debug Token", debugToken))
+                                Toast.makeText(context, "Debug token copied", Toast.LENGTH_SHORT).show()
+                            },
+                            border = BorderStroke(1.dp, hudColors.primary.copy(alpha = 0.6f)),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("copy_appcheck_token_button")
+                        ) {
+                            Text(
+                                text = "COPY DEBUG TOKEN",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = hudColors.primaryGlow
+                            )
+                        }
+                    }
+                }
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
