@@ -72,6 +72,7 @@ import com.example.ui.theme.VoidBlack
 fun JarvisApp(viewModel: JarvisViewModel) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val customApiConfig by viewModel.customApiConfig.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val callLogs by viewModel.callLogs.collectAsStateWithLifecycle()
@@ -327,6 +328,9 @@ fun JarvisApp(viewModel: JarvisViewModel) {
             ) {
                 SettingsScreen(
                     settings = settings,
+                    customApiConfig = customApiConfig,
+                    onSaveCustomApiKey = viewModel::saveCustomApiKey,
+                    onClearCustomApiKey = viewModel::clearCustomApiKey,
                     onUpdateUserName = viewModel::updateUserName,
                     onUpdatePhoneNumber = viewModel::updatePhoneNumber,
                     onUpdateHudTheme = viewModel::updateHudTheme,

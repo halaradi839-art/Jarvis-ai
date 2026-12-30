@@ -4,7 +4,9 @@ import android.app.Application
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.core.ApiKeyStore
 import com.example.core.AppCheckStatus
+import com.example.core.CustomApiConfig
 import com.example.data.AiPersona
 import com.example.data.CallLogEntity
 import com.example.data.JarvisAiRepository
@@ -79,10 +81,13 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     private val messageDao = database.messageDao()
     private val callLogDao = database.callLogDao()
     private val preferences = JarvisPreferences(application)
+    private val apiKeyStore = ApiKeyStore(application)
     private val aiRepository = JarvisAiRepository()
     private val voiceEngine = VoiceEngine(application)
     private val callAlertHelper = CallAlertHelper(application)
     private val telecomCallManager = TelecomCallManager(application)
+
+    val customApiConfig: StateFlow<CustomApiConfig> = apiKeyStore.config
 
     private var activeAiJob: Job? = null
     private var callbackTimerJob: Job? = null
@@ -341,6 +346,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         persona = settings.value.aiPersona,
                         history = historySnapshot,
                         prompt = prompt,
+                        customApiConfig = apiKeyStore.config.value,
                         onChunk = { accumulated ->
                             _uiState.update {
                                 it.copy(
@@ -366,14 +372,16 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.e(TAG, "Firebase AI Logic error", e)
+                    Log.e(TAG, "AI generation error", e)
                     val rawMsg = e.localizedMessage?.trim().orEmpty()
                     val displayMsg = when {
+                        apiKeyStore.config.value.isEnabled ->
+                            "Custom API key error: ${rawMsg.ifBlank { "Request failed." }}"
                         rawMsg.contains("Default FirebaseApp is not initialized", ignoreCase = true) ->
-                            "This APK was built without app/google-services.json. Add app/google-services.json (or the GOOGLE_SERVICES_JSON GitHub secret) and rebuild."
+                            "Add your own Gemini API key in Settings, or include app/google-services.json when rebuilding."
                         rawMsg.contains("app check", ignoreCase = true) ||
                             rawMsg.contains("403") ->
-                            "Firebase App Check error [${AppCheckStatus.activeProviderLabel}]: ${rawMsg.ifBlank { "Request blocked." }} Open Settings to copy your phone's debug token."
+                            "Firebase App Check error [${AppCheckStatus.activeProviderLabel}]: ${rawMsg.ifBlank { "Request blocked." }} Open Settings to add your own API key or copy your phone's debug token."
                         rawMsg.isNotBlank() -> rawMsg
                         else -> "Unable to reach Jarvis core."
                     }
@@ -632,6 +640,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                         userName = settings.value.userName,
                         persona = persona,
                         topic = currentCall.topic,
+                        customApiConfig = apiKeyStore.config.value,
                         onChunk = { partial ->
                             _uiState.update { s ->
                                 s.copy(callState = s.callState.copy(liveCaption = partial))
@@ -788,6 +797,32 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
 
     fun updatePhoneNumber(phone: String) {
         viewModelScope.launch { preferences.updatePhoneNumber(phone) }
+    }
+
+    fun saveCustomApiKey(apiKey: String, modelOverride: String) {
+        val ok = apiKeyStore.save(apiKey, modelOverride)
+        _uiState.update {
+            it.copy(
+                errorBanner = null,
+                snackMessage = when {
+                    !ok -> "Could not encrypt and save API key on this device."
+                    apiKey.isBlank() -> "Custom API key cleared — using Firebase AI Logic."
+                    else -> "Custom API key saved securely on this device."
+                }
+            )
+        }
+        refreshVisualState()
+    }
+
+    fun clearCustomApiKey() {
+        apiKeyStore.clear()
+        _uiState.update {
+            it.copy(
+                errorBanner = null,
+                snackMessage = "Custom API key removed — using Firebase AI Logic."
+            )
+        }
+        refreshVisualState()
     }
 
     fun updateHudTheme(theme: HudTheme) {

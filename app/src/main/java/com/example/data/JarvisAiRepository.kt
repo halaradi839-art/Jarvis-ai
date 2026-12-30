@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.util.Log
+import com.example.core.CustomApiConfig
 import com.example.ui.theme.HudTheme
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
@@ -13,11 +14,21 @@ import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
+import org.json.JSONObject
 
 private const val TAG = "JarvisAiRepo"
 private const val PRIMARY_TIMEOUT_MS = 25_000L
@@ -128,7 +139,7 @@ class JarvisAiRepository {
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
 
-    private fun buildSanitizedHistory(history: List<MessageEntity>): List<Content> {
+    private fun buildSanitizedTurns(history: List<MessageEntity>): List<Pair<String, String>> {
         val merged = mutableListOf<Pair<String, String>>()
         for (msg in history) {
             if (msg.isError || msg.text.isBlank()) continue
@@ -148,24 +159,57 @@ class JarvisAiRepository {
         if (merged.isNotEmpty() && merged.last().first == "user") {
             merged.removeAt(merged.lastIndex)
         }
-        val capped = if (merged.size > 16) {
+        return if (merged.size > 16) {
             val tail = merged.takeLast(16)
             if (tail.firstOrNull()?.first == "model") tail.drop(1) else tail
         } else {
             merged
         }
-        return capped.map { (role, text) -> content(role) { text(text) } }
     }
+
+    private fun systemInstructionText(userName: String, persona: AiPersona): String =
+        """
+        ${persona.personalityPrompt}
+        Address the user naturally as "$userName" occasionally (never excessively).
+        Keep responses concise, articulate, and voice-ready: typically 1 to 3 crisp sentences unless the user asks for an in-depth breakdown.
+        Never use markdown asterisks, hashtags, bullet symbols, or emojis because your responses are read aloud by a speech synthesizer.
+        When answering during an active voice call, speak conversationally as if calling the user directly on a secure line.
+        """.trimIndent()
 
     suspend fun sendMessageStream(
         userName: String,
         persona: AiPersona,
         history: List<MessageEntity>,
         prompt: String,
+        customApiConfig: CustomApiConfig = CustomApiConfig(),
         onChunk: (accumulated: String) -> Unit
     ): String {
-        val sdkHistory = buildSanitizedHistory(history)
+        val turns = buildSanitizedTurns(history)
 
+        if (customApiConfig.isEnabled) {
+            val contentsArray = JSONArray()
+            for ((role, text) in turns) {
+                contentsArray.put(
+                    JSONObject()
+                        .put("role", role)
+                        .put("parts", JSONArray().put(JSONObject().put("text", text)))
+                )
+            }
+            contentsArray.put(
+                JSONObject()
+                    .put("role", "user")
+                    .put("parts", JSONArray().put(JSONObject().put("text", prompt)))
+            )
+            return streamWithCustomApiKey(
+                apiKey = customApiConfig.apiKey,
+                modelOverride = customApiConfig.modelOverride,
+                systemInstruction = systemInstructionText(userName, persona),
+                contents = contentsArray,
+                onChunk = onChunk
+            )
+        }
+
+        val sdkHistory = turns.map { (role, text) -> content(role) { text(text) } }
         return runWithFallback(userName, persona) { model ->
             val chat = model.startChat(history = sdkHistory)
             val accumulated = StringBuilder()
@@ -184,6 +228,7 @@ class JarvisAiRepository {
         userName: String,
         persona: AiPersona,
         topic: String,
+        customApiConfig: CustomApiConfig = CustomApiConfig(),
         onChunk: (accumulated: String) -> Unit
     ): String {
         val directive = if (topic.isBlank()) {
@@ -191,6 +236,22 @@ class JarvisAiRepository {
         } else {
             "You just placed an incoming voice call to $userName about: \"$topic\". They just answered. Deliver a crisp, in-character 2-sentence opening briefing as ${persona.displayName} and ask if they'd like to discuss it further."
         }
+
+        if (customApiConfig.isEnabled) {
+            val contentsArray = JSONArray().put(
+                JSONObject()
+                    .put("role", "user")
+                    .put("parts", JSONArray().put(JSONObject().put("text", directive)))
+            )
+            return streamWithCustomApiKey(
+                apiKey = customApiConfig.apiKey,
+                modelOverride = customApiConfig.modelOverride,
+                systemInstruction = systemInstructionText(userName, persona),
+                contents = contentsArray,
+                onChunk = onChunk
+            )
+        }
+
         return runWithFallback(userName, persona) { model ->
             val accumulated = StringBuilder()
             model.generateContentStream(directive).collect { chunk ->
@@ -203,6 +264,156 @@ class JarvisAiRepository {
             accumulated.toString().trim()
         }
     }
+
+    private suspend fun streamWithCustomApiKey(
+        apiKey: String,
+        modelOverride: String,
+        systemInstruction: String,
+        contents: JSONArray,
+        onChunk: (accumulated: String) -> Unit
+    ): String {
+        val models = if (modelOverride.isNotBlank()) {
+            listOf(modelOverride.trim() to null, FALLBACK_MODEL_NAME to "MINIMAL")
+        } else {
+            listOf(PRIMARY_MODEL_NAME to "LOW", FALLBACK_MODEL_NAME to "MINIMAL")
+        }
+
+        var lastError: Exception? = null
+        for ((index, pair) in models.withIndex()) {
+            val (modelName, thinkingLevel) = pair
+            val timeoutMs = if (index == 0) PRIMARY_TIMEOUT_MS else FALLBACK_TIMEOUT_MS
+            try {
+                return withTimeout(timeoutMs) {
+                    executeRestSseCall(
+                        apiKey = apiKey,
+                        modelName = modelName,
+                        thinkingLevel = thinkingLevel,
+                        systemInstruction = systemInstruction,
+                        contents = contents,
+                        onChunk = onChunk
+                    )
+                }
+            } catch (e: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
+                lastError = e
+                Log.w(TAG, "Custom API call timed out on $modelName; trying fallback if available.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: CustomApiHttpException) {
+                val transient = e.statusCode in listOf(429, 503, 504) ||
+                    (e.statusCode == 404 && index == 0 && modelOverride.isBlank())
+                if (!transient || index == models.lastIndex) {
+                    throw e
+                }
+                lastError = e
+                Log.w(TAG, "Custom API hit HTTP ${e.statusCode} on $modelName; trying fallback.")
+            } catch (e: Exception) {
+                throw e
+            }
+        }
+        throw lastError ?: IllegalStateException("Custom API request failed.")
+    }
+
+    private suspend fun executeRestSseCall(
+        apiKey: String,
+        modelName: String,
+        thinkingLevel: String?,
+        systemInstruction: String,
+        contents: JSONArray,
+        onChunk: (accumulated: String) -> Unit
+    ): String = withContext(Dispatchers.IO) {
+        val encodedModel = URLEncoder.encode(modelName, "UTF-8")
+        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$encodedModel:streamGenerateContent?alt=sse")
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 15_000
+            readTimeout = 25_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            setRequestProperty("Accept", "text/event-stream")
+            setRequestProperty("x-goog-api-key", apiKey)
+        }
+
+        val payload = JSONObject().apply {
+            put(
+                "system_instruction",
+                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemInstruction)))
+            )
+            put("contents", contents)
+            if (!thinkingLevel.isNullOrBlank()) {
+                put(
+                    "generationConfig",
+                    JSONObject().put(
+                        "thinkingConfig",
+                        JSONObject().put("thinkingLevel", thinkingLevel)
+                    )
+                )
+            }
+        }
+
+        try {
+            OutputStreamWriter(connection.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(payload.toString())
+                writer.flush()
+            }
+
+            val statusCode = connection.responseCode
+            if (statusCode !in 200..299) {
+                val errBody = connection.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+                val parsedMessage = try {
+                    JSONObject(errBody).optJSONObject("error")?.optString("message").orEmpty()
+                } catch (_: Exception) {
+                    ""
+                }.ifBlank { "HTTP $statusCode from Gemini API." }
+                throw CustomApiHttpException(statusCode, parsedMessage)
+            }
+
+            val accumulated = StringBuilder()
+            BufferedReader(InputStreamReader(connection.inputStream, Charsets.UTF_8)).use { reader ->
+                var line: String?
+                while (reader.readLine().also { line = it } != null) {
+                    currentCoroutineContext().ensureActive()
+                    val raw = line?.trim().orEmpty()
+                    if (!raw.startsWith("data:")) continue
+                    val jsonPart = raw.removePrefix("data:").trim()
+                    if (jsonPart.isEmpty() || jsonPart == "[DONE]") continue
+                    val delta = extractDeltaText(jsonPart)
+                    if (delta.isNotEmpty()) {
+                        accumulated.append(delta)
+                        onChunk(accumulated.toString())
+                    }
+                }
+            }
+            accumulated.toString().trim()
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun extractDeltaText(jsonLine: String): String {
+        return try {
+            val root = JSONObject(jsonLine)
+            val candidates = root.optJSONArray("candidates") ?: return ""
+            if (candidates.length() == 0) return ""
+            val content = candidates.optJSONObject(0)?.optJSONObject("content") ?: return ""
+            val parts = content.optJSONArray("parts") ?: return ""
+            val out = StringBuilder()
+            for (i in 0 until parts.length()) {
+                val part = parts.optJSONObject(i) ?: continue
+                if (part.optBoolean("thought", false)) continue
+                val text = part.optString("text", "")
+                if (text.isNotEmpty()) out.append(text)
+            }
+            out.toString()
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    private class CustomApiHttpException(
+        val statusCode: Int,
+        override val message: String
+    ) : Exception(message)
 
     /**
      * Parses direct natural-language device intents so saying "switch to Edith",

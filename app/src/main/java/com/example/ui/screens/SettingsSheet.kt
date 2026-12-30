@@ -27,6 +27,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -39,6 +42,8 @@ import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,11 +65,13 @@ import androidx.compose.ui.platform.LocalContext
 import com.example.BuildConfig
 import com.example.R
 import com.example.core.AppCheckStatus
+import com.example.core.CustomApiConfig
 import com.example.data.AiPersona
 import com.example.data.UserSettings
 import com.example.ui.components.HudGlassCard
 import com.example.ui.theme.HudTheme
 import com.example.ui.theme.LocalHudColors
+import com.example.ui.theme.SignalEmerald
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -73,6 +80,9 @@ import com.example.ui.theme.VoidBlack
 @Composable
 fun SettingsScreen(
     settings: UserSettings,
+    customApiConfig: CustomApiConfig,
+    onSaveCustomApiKey: (apiKey: String, modelOverride: String) -> Unit,
+    onClearCustomApiKey: () -> Unit,
     onUpdateUserName: (String) -> Unit,
     onUpdatePhoneNumber: (String) -> Unit,
     onUpdateHudTheme: (HudTheme) -> Unit,
@@ -90,6 +100,9 @@ fun SettingsScreen(
     val hudColors = LocalHudColors.current
     var nameDraft by remember(settings.userName) { mutableStateOf(settings.userName) }
     var phoneDraft by remember(settings.phoneNumber) { mutableStateOf(settings.phoneNumber) }
+    var apiKeyDraft by remember(customApiConfig.apiKey) { mutableStateOf(customApiConfig.apiKey) }
+    var modelDraft by remember(customApiConfig.modelOverride) { mutableStateOf(customApiConfig.modelOverride) }
+    var showApiKey by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -128,6 +141,134 @@ fun SettingsScreen(
                     style = MaterialTheme.typography.titleLarge,
                     color = hudColors.primaryGlow
                 )
+            }
+
+            // Custom API Key Card (Bring Your Own Gemini API Key)
+            HudGlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp),
+                borderColor = if (customApiConfig.isEnabled) SignalEmerald.copy(alpha = 0.65f) else hudColors.hairlineBorder
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Filled.Key,
+                        contentDescription = null,
+                        tint = if (customApiConfig.isEnabled) SignalEmerald else hudColors.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = "CUSTOM GEMINI API KEY",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (customApiConfig.isEnabled) SignalEmerald else hudColors.primary
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = if (customApiConfig.isEnabled) {
+                        "Active: ${customApiConfig.maskedPreview} (bypassing Firebase App Check)"
+                    } else {
+                        "Optional: enter your own key from aistudio.google.com/apikey to bypass Firebase. Stored encrypted on this device only."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (customApiConfig.isEnabled) SignalEmerald else TextSecondary
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = apiKeyDraft,
+                    onValueChange = { apiKeyDraft = it },
+                    label = { Text("Gemini API key") },
+                    placeholder = { Text("AIza...", color = TextMuted) },
+                    singleLine = true,
+                    visualTransformation = if (showApiKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(
+                            onClick = { showApiKey = !showApiKey },
+                            modifier = Modifier.testTag("toggle_api_key_visibility")
+                        ) {
+                            Icon(
+                                imageVector = if (showApiKey) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (showApiKey) "Hide API key" else "Show API key",
+                                tint = TextSecondary
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = hudColors.primary,
+                        unfocusedBorderColor = hudColors.hairlineBorder,
+                        focusedLabelColor = hudColors.primaryGlow,
+                        unfocusedLabelColor = TextSecondary,
+                        cursorColor = hudColors.primary,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("custom_api_key_input")
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = modelDraft,
+                    onValueChange = { modelDraft = it },
+                    label = { Text("Custom model (optional)") },
+                    placeholder = { Text("Default: gemini-4-hydrogen", color = TextMuted) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = hudColors.primary,
+                        unfocusedBorderColor = hudColors.hairlineBorder,
+                        focusedLabelColor = hudColors.primaryGlow,
+                        unfocusedLabelColor = TextSecondary,
+                        cursorColor = hudColors.primary,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("custom_model_input")
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { onSaveCustomApiKey(apiKeyDraft, modelDraft) },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = hudColors.primary,
+                            contentColor = VoidBlack
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("save_api_key_button")
+                    ) {
+                        Text(
+                            text = "SAVE KEY",
+                            style = MaterialTheme.typography.labelLarge
+                        )
+                    }
+                    if (customApiConfig.isEnabled || apiKeyDraft.isNotBlank()) {
+                        OutlinedButton(
+                            onClick = {
+                                apiKeyDraft = ""
+                                modelDraft = ""
+                                onClearCustomApiKey()
+                            },
+                            border = BorderStroke(1.dp, hudColors.hairlineBorder),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.testTag("clear_api_key_button")
+                        ) {
+                            Text(
+                                text = "Clear",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = TextSecondary
+                            )
+                        }
+                    }
+                }
             }
 
             // AI Persona Roster Card
