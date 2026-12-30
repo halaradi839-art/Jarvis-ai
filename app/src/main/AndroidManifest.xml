@@ -89,17 +89,6 @@
             android:showWhenLocked="true"
             android:theme="@style/Theme.MyApplication"
             android:turnScreenOn="true" />
-
-        <!-- User-enabled WhatsApp message read-aloud and AI auto-reply bridge -->
-        <service
-            android:name=".whatsapp.WhatsAppBridgeService"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
     </application>
 
 </manifest>

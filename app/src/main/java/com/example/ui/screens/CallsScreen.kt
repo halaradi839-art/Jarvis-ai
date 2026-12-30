@@ -32,7 +32,6 @@ import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Dialpad
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PhoneInTalk
 import androidx.compose.material.icons.filled.Schedule
@@ -48,8 +47,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -110,14 +107,8 @@ fun CallsScreen(
     onSaveContact: (AiPersona) -> Unit,
     onCallContact: (AiPersona) -> Unit,
     isWhatsAppInstalled: Boolean,
-    isWhatsAppAccessEnabled: Boolean,
     whatsappBotNumber: String,
-    whatsappAutoReply: Boolean,
-    whatsappReadAloud: Boolean,
-    onOpenWhatsAppAccessSettings: () -> Unit,
     onSaveWhatsAppBotNumber: (String) -> Unit,
-    onToggleWhatsAppAutoReply: (Boolean) -> Unit,
-    onToggleWhatsAppReadAloud: (Boolean) -> Unit,
     onOpenWhatsAppChat: (String) -> Unit,
     onShareLatestReplyToWhatsApp: () -> Unit,
     onOpenSystemDialer: (phoneNumber: String) -> Unit,
@@ -716,24 +707,20 @@ fun CallsScreen(
                         )
                     }
                     Surface(
-                        color = (if (isWhatsAppAccessEnabled) SignalEmerald else SignalAmber).copy(alpha = 0.16f),
+                        color = (if (isWhatsAppInstalled) SignalEmerald else SignalAmber).copy(alpha = 0.16f),
                         shape = RoundedCornerShape(999.dp)
                     ) {
                         Text(
-                            text = when {
-                                isWhatsAppAccessEnabled -> "LINKED"
-                                isWhatsAppInstalled -> "READY"
-                                else -> "NOT FOUND"
-                            },
+                            text = if (isWhatsAppInstalled) "READY" else "NOT FOUND",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isWhatsAppAccessEnabled) SignalEmerald else SignalAmber,
+                            color = if (isWhatsAppInstalled) SignalEmerald else SignalAmber,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "WhatsApp blocks third-party apps from joining private WhatsApp voice calls. Use Talk Live below for instant two-way voice calls, or enable WhatsApp Auto-Reply so ${activePersona.shortName} reads alerts aloud and replies to your WhatsApp messages directly.",
+                    text = "Use Talk Live below for instant two-way voice calls where ${activePersona.shortName} listens and responds aloud. You can also open a WhatsApp chat number or share any AI reply directly to WhatsApp.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextSecondary
                 )
@@ -761,126 +748,6 @@ fun CallsScreen(
                         style = MaterialTheme.typography.labelLarge,
                         maxLines = 1
                     )
-                }
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    color = VoidBlack.copy(alpha = 0.42f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        (if (isWhatsAppAccessEnabled) SignalEmerald else hudColors.hairlineBorder).copy(alpha = 0.6f)
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f).padding(end = 8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.NotificationsActive,
-                                    contentDescription = null,
-                                    tint = if (isWhatsAppAccessEnabled) SignalEmerald else hudColors.secondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
-                                    Text(
-                                        text = if (isWhatsAppAccessEnabled) "Notification Access: ON" else "Enable Notification Access",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = TextPrimary
-                                    )
-                                    Text(
-                                        text = "Lets ${activePersona.shortName} answer WhatsApp messages via reply action.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary
-                                    )
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = onOpenWhatsAppAccessSettings,
-                                border = BorderStroke(
-                                    1.dp,
-                                    (if (isWhatsAppAccessEnabled) SignalEmerald else hudColors.secondary).copy(alpha = 0.65f)
-                                ),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = if (isWhatsAppAccessEnabled) SignalEmerald else hudColors.secondary
-                                ),
-                                shape = RoundedCornerShape(999.dp),
-                                modifier = Modifier.testTag("whatsapp_access_settings_button")
-                            ) {
-                                Text(
-                                    text = if (isWhatsAppAccessEnabled) "Manage" else "Allow",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "AI Auto-Reply on WhatsApp",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary
-                                )
-                                Text(
-                                    text = "Sends real ${activePersona.shortName} replies to incoming chats.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
-                                )
-                            }
-                            Switch(
-                                checked = whatsappAutoReply,
-                                onCheckedChange = onToggleWhatsAppAutoReply,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = VoidBlack,
-                                    checkedTrackColor = SignalEmerald
-                                ),
-                                modifier = Modifier.testTag("whatsapp_auto_reply_switch")
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Read WhatsApp Calls & Chats Aloud",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary
-                                )
-                                Text(
-                                    text = "Speaks incoming WhatsApp alerts and replies out loud.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary
-                                )
-                            }
-                            Switch(
-                                checked = whatsappReadAloud,
-                                onCheckedChange = onToggleWhatsAppReadAloud,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = VoidBlack,
-                                    checkedTrackColor = SignalEmerald
-                                ),
-                                modifier = Modifier.testTag("whatsapp_read_aloud_switch")
-                            )
-                        }
-                    }
                 }
                 Spacer(modifier = Modifier.height(10.dp))
                 OutlinedTextField(

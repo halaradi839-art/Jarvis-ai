@@ -32,9 +32,7 @@ data class UserSettings(
     val buddyStyle: BuddyStyle = BuddyStyle.EXO_MECH,
     val buddySuit: BuddySuit = BuddySuit.CRIMSON_GOLD,
     val buddySize: BuddySize = BuddySize.MEDIUM,
-    val whatsappBotNumber: String = "",
-    val whatsappAutoReply: Boolean = false,
-    val whatsappReadAloud: Boolean = false
+    val whatsappBotNumber: String = ""
 )
 
 class JarvisPreferences(private val context: Context) {
@@ -53,8 +51,6 @@ class JarvisPreferences(private val context: Context) {
         val BUDDY_SUIT = stringPreferencesKey("buddy_suit")
         val BUDDY_SIZE = stringPreferencesKey("buddy_size")
         val WHATSAPP_BOT_NUMBER = stringPreferencesKey("whatsapp_bot_number")
-        val WHATSAPP_AUTO_REPLY = booleanPreferencesKey("whatsapp_auto_reply")
-        val WHATSAPP_READ_ALOUD = booleanPreferencesKey("whatsapp_read_aloud")
     }
 
     val settingsFlow: Flow<UserSettings> = context.jarvisDataStore.data.map { prefs ->
@@ -74,9 +70,7 @@ class JarvisPreferences(private val context: Context) {
             buddyStyle = BuddyStyle.fromName(prefs[Keys.BUDDY_STYLE]),
             buddySuit = BuddySuit.fromName(prefs[Keys.BUDDY_SUIT]),
             buddySize = BuddySize.fromName(prefs[Keys.BUDDY_SIZE]),
-            whatsappBotNumber = prefs[Keys.WHATSAPP_BOT_NUMBER] ?: "",
-            whatsappAutoReply = prefs[Keys.WHATSAPP_AUTO_REPLY] ?: false,
-            whatsappReadAloud = prefs[Keys.WHATSAPP_READ_ALOUD] ?: false
+            whatsappBotNumber = prefs[Keys.WHATSAPP_BOT_NUMBER] ?: ""
         )
     }
 
@@ -126,14 +120,6 @@ class JarvisPreferences(private val context: Context) {
 
     suspend fun updateWhatsAppBotNumber(number: String) {
         context.jarvisDataStore.edit { it[Keys.WHATSAPP_BOT_NUMBER] = number.trim().take(24) }
-    }
-
-    suspend fun updateWhatsAppAutoReply(enabled: Boolean) {
-        context.jarvisDataStore.edit { it[Keys.WHATSAPP_AUTO_REPLY] = enabled }
-    }
-
-    suspend fun updateWhatsAppReadAloud(enabled: Boolean) {
-        context.jarvisDataStore.edit { it[Keys.WHATSAPP_READ_ALOUD] = enabled }
     }
 
     suspend fun selectPersona(persona: AiPersona) {

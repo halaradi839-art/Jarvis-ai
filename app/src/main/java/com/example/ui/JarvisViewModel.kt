@@ -81,8 +81,7 @@ data class JarvisUiState(
     val pendingMicAction: Boolean = false,
     val snackMessage: String? = null,
     val isPhoneAccountEnabled: Boolean = false,
-    val isWhatsAppInstalled: Boolean = false,
-    val isWhatsAppAccessEnabled: Boolean = false
+    val isWhatsAppInstalled: Boolean = false
 )
 
 class JarvisViewModel(application: Application) : AndroidViewModel(application) {
@@ -171,22 +170,11 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     fun refreshPhoneAccountStatus() {
         val enabled = telecomCallManager.isPhoneAppAccountEnabled()
         val waInstalled = WhatsAppHelper.isWhatsAppInstalled(getApplication())
-        val waAccess = WhatsAppHelper.isNotificationAccessEnabled(getApplication())
         _uiState.update {
             it.copy(
                 isPhoneAccountEnabled = enabled,
-                isWhatsAppInstalled = waInstalled,
-                isWhatsAppAccessEnabled = waAccess
+                isWhatsAppInstalled = waInstalled
             )
-        }
-    }
-
-    fun openWhatsAppAccessSettings() {
-        val opened = WhatsAppHelper.openNotificationAccessSettings(getApplication())
-        if (!opened) {
-            _uiState.update {
-                it.copy(snackMessage = "Open Android Settings > Notification access and enable Jarvis Reborn.")
-            }
         }
     }
 
@@ -199,32 +187,6 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
                 snackMessage = if (number.isBlank()) "WhatsApp bot number cleared."
                 else "Saved WhatsApp number: ${number.trim()}"
             )
-        }
-    }
-
-    fun updateWhatsAppAutoReply(enabled: Boolean) {
-        if (enabled && !WhatsAppHelper.isNotificationAccessEnabled(getApplication())) {
-            _uiState.update {
-                it.copy(snackMessage = "Enable Notification Access first so Jarvis can answer WhatsApp messages.")
-            }
-            openWhatsAppAccessSettings()
-            return
-        }
-        viewModelScope.launch {
-            preferences.updateWhatsAppAutoReply(enabled)
-        }
-    }
-
-    fun updateWhatsAppReadAloud(enabled: Boolean) {
-        if (enabled && !WhatsAppHelper.isNotificationAccessEnabled(getApplication())) {
-            _uiState.update {
-                it.copy(snackMessage = "Enable Notification Access first so Jarvis can read WhatsApp alerts aloud.")
-            }
-            openWhatsAppAccessSettings()
-            return
-        }
-        viewModelScope.launch {
-            preferences.updateWhatsAppReadAloud(enabled)
         }
     }
 

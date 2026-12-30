@@ -1,11 +1,9 @@
 package com.example.whatsapp
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.provider.Settings
 import android.util.Log
 
 private const val TAG = "WhatsAppHelper"
@@ -38,35 +36,7 @@ object WhatsAppHelper {
     }
 
     /**
-     * Checks whether the user granted Notification Access to [WhatsAppBridgeService]
-     * in Android Settings so it can read incoming WhatsApp messages and send AI replies
-     * through WhatsApp's official notification reply action.
-     */
-    fun isNotificationAccessEnabled(context: Context): Boolean {
-        val enabled = Settings.Secure.getString(
-            context.contentResolver,
-            "enabled_notification_listeners"
-        ).orEmpty()
-        val flat = ComponentName(context, WhatsAppBridgeService::class.java).flattenToString()
-        return enabled.split(':').any { it.equals(flat, ignoreCase = true) }
-    }
-
-    fun openNotificationAccessSettings(context: Context): Boolean {
-        return try {
-            val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            context.startActivity(intent)
-            true
-        } catch (e: Exception) {
-            Log.w(TAG, "Unable to open notification listener settings", e)
-            false
-        }
-    }
-
-    /**
-     * Opens a real WhatsApp chat using https://wa.me/<digits> (for example, a user's
-     * own WhatsApp Business bot number or Meta AI number).
+     * Opens a real WhatsApp chat using https://wa.me/<digits> (zero special permissions).
      */
     fun openWhatsAppChat(context: Context, phoneNumber: String): Boolean {
         val digits = phoneNumber.filter { it.isDigit() }
@@ -95,7 +65,7 @@ object WhatsAppHelper {
     }
 
     /**
-     * Shares a Jarvis AI reply straight into WhatsApp (with chooser fallback).
+     * Shares a Jarvis AI reply straight into WhatsApp (zero special permissions).
      */
     fun shareReplyToWhatsApp(context: Context, message: String): Boolean {
         if (message.isBlank()) return false
