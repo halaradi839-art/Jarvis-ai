@@ -93,7 +93,7 @@ class BuddyOverlayService : Service() {
             onMicPermissionMissing = {
                 Toast.makeText(
                     this,
-                    "Grant Microphone permission in Jarvis AI to talk with your buddy.",
+                    "Grant Microphone permission in Jarvis Reborn to talk with your buddy.",
                     Toast.LENGTH_LONG
                 ).show()
                 openMainApp()

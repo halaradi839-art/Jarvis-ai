@@ -309,7 +309,7 @@ fun BuddySettingsCard(
                     runCatching { context.startActivity(intent) }.onFailure {
                         Toast.makeText(
                             context,
-                            "Enable 'Display over other apps' for Jarvis AI in Android Settings.",
+                            "Enable 'Display over other apps' for Jarvis Reborn in Android Settings.",
                             Toast.LENGTH_LONG
                         ).show()
                     }

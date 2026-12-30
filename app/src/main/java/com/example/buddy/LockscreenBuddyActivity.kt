@@ -461,7 +461,7 @@ private fun LockscreenBuddyContent(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.OpenInNew,
-                        contentDescription = "Open Jarvis AI app",
+                        contentDescription = "Open Jarvis Reborn app",
                         tint = Color.White,
                         modifier = Modifier.size(18.dp)
                     )

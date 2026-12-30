@@ -184,7 +184,7 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
         val opened = telecomCallManager.openCallingAccountSettings()
         if (!opened) {
             _uiState.update {
-                it.copy(snackMessage = "Open Phone app > Settings > Calling accounts to enable Jarvis AI Network.")
+                it.copy(snackMessage = "Open Phone app > Settings > Calling accounts to enable Jarvis Reborn Network.")
             }
         }
     }

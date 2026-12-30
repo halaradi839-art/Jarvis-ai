@@ -37,7 +37,7 @@ class TelecomCallManager(private val context: Context) {
         val tm = telecomManager ?: return
         try {
             // 1. System-managed Calling Account (appears in Phone app -> Calling Accounts!)
-            val providerAccount = PhoneAccount.builder(callProviderHandle, "Jarvis AI Network")
+            val providerAccount = PhoneAccount.builder(callProviderHandle, "Jarvis Reborn Network")
                 .setCapabilities(PhoneAccount.CAPABILITY_CALL_PROVIDER)
                 .addSupportedUriScheme(PhoneAccount.SCHEME_TEL)
                 .setAddress(Uri.parse("tel:${AiPersona.JARVIS.callerNumber}"))
@@ -51,7 +51,7 @@ class TelecomCallManager(private val context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
                 // 2. Self-managed fallback account (works without manual Phone settings toggle)
-                val selfAccount = PhoneAccount.builder(selfManagedHandle, "Jarvis AI Direct")
+                val selfAccount = PhoneAccount.builder(selfManagedHandle, "Jarvis Reborn Direct")
                     .setCapabilities(PhoneAccount.CAPABILITY_SELF_MANAGED)
                     .addSupportedUriScheme(PhoneAccount.SCHEME_TEL)
                     .setShortDescription("Direct holographic AI voice calls")
@@ -75,7 +75,7 @@ class TelecomCallManager(private val context: Context) {
 
     /**
      * Triggers a real incoming call through the Android Telecom framework.
-     * If the user enabled "Jarvis AI Network" in Phone -> Calling Accounts,
+     * If the user enabled "Jarvis Reborn Network" in Phone -> Calling Accounts,
      * the native Android Phone app incoming call screen pops up with the AI's
      * name and phone number! Returns true if handed off to the native Phone UI.
      */

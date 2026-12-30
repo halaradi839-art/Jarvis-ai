@@ -1,4 +1,4 @@
-name: Build Jarvis AI APK
+name: Build Jarvis Reborn APK
 
 on:
   push:
@@ -97,22 +97,22 @@ jobs:
           fi
 
       - name: Prepare APK file
-        run: cp app/build/outputs/apk/debug/app-debug.apk Jarvis-AI.apk
+        run: cp app/build/outputs/apk/debug/app-debug.apk Jarvis-Reborn.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Jarvis-AI-APK
-          path: Jarvis-AI.apk
+          name: Jarvis-Reborn-APK
+          path: Jarvis-Reborn.apk
 
       - name: Publish direct APK download to Releases
         uses: softprops/action-gh-release@v2
         continue-on-error: true
         with:
           tag_name: latest
-          name: Jarvis AI (Latest Build)
-          body: Download **Jarvis-AI.apk** below and tap it on your Android phone to install.
-          files: Jarvis-AI.apk
+          name: Jarvis Reborn (Latest Build)
+          body: Download **Jarvis-Reborn.apk** below and tap it on your Android phone to install.
+          files: Jarvis-Reborn.apk
           prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

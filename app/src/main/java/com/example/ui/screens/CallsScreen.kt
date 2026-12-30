@@ -383,7 +383,7 @@ fun CallsScreen(
                                     text = if (isPhoneAccountEnabled) {
                                         "Calls route through your system Phone screen."
                                     } else {
-                                        "Enable 'Jarvis AI Network' in Calling Accounts."
+                                        "Enable 'Jarvis Reborn Network' in Calling Accounts."
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextSecondary,

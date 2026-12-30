@@ -1,5 +1,5 @@
 {
-  "name": "Jarvis AI",
+  "name": "Jarvis Reborn",
   "description": "Voice-controlled sci-fi AI assistant with real-time holographic visualizers and callback calling.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

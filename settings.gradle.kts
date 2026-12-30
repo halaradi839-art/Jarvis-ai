@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Jarvis AI"
+rootProject.name = "Jarvis Reborn"
 
 include(":app")

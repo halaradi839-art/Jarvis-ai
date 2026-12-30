@@ -127,7 +127,7 @@ class BuddyTalkController(
             _state.update {
                 it.copy(
                     phase = BuddyTalkPhase.ERROR,
-                    text = "Allow microphone access in Jarvis AI to talk with your buddy.",
+                    text = "Allow microphone access in Jarvis Reborn to talk with your buddy.",
                     bubbleVisible = true
                 )
             }
