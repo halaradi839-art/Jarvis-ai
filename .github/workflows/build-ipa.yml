@@ -3,21 +3,48 @@ name: Build Jarvis Reborn iOS IPA
 on:
   push:
     branches: [ main, master ]
+    paths:
+      - 'ios/**'
+      - '.github/workflows/build-ipa.yml'
   workflow_dispatch:
+    inputs:
+      runner:
+        description: 'macOS runner pool (switch if a pool is busy)'
+        required: false
+        default: 'macos-15'
+        type: choice
+        options:
+          - macos-15
+          - macos-15-intel
+          - macos-latest
 
 permissions:
   contents: write
 
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-ipa:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-15' }}
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Install XcodeGen (fast binary)
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            (
+              curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip &&
+              unzip -qo /tmp/xcodegen.zip -d /tmp/ &&
+              sudo /tmp/xcodegen/install.sh &&
+              rm -rf /tmp/xcodegen /tmp/xcodegen.zip
+            ) || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
+          fi
+          xcodegen --version
 
       - name: Generate Xcode project
         working-directory: ios
@@ -25,6 +52,7 @@ jobs:
 
       - name: Build unsigned iOS app
         run: |
+          xcodebuild -version
           xcodebuild \
             -project ios/JarvisReborn.xcodeproj \
             -scheme JarvisReborn \
@@ -38,8 +66,10 @@ jobs:
 
       - name: Package IPA
         run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/JarvisReborn.app"
+          test -d "$APP_PATH"
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/JarvisReborn.app Payload/
+          cp -R "$APP_PATH" Payload/
           zip -qry Jarvis-Reborn.ipa Payload
           rm -rf Payload
           ls -lh Jarvis-Reborn.ipa
