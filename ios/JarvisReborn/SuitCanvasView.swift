@@ -238,7 +238,7 @@ struct SuitCanvasView: View {
         context.stroke(cloak, with: .color(suit.trim.opacity(0.5)), lineWidth: 1.1)
 
         // Subtle inner drapery folds
-        for foldX in [66.0, 90.0, 114.0] {
+        for foldX: CGFloat in [66, 90, 114] {
             var fold = Path()
             fold.move(to: CGPoint(x: foldX, y: 78))
             fold.addQuadCurve(to: CGPoint(x: foldX + sway * 0.7, y: 218), control: CGPoint(x: foldX + sway * 0.25, y: 148))
@@ -260,7 +260,7 @@ struct SuitCanvasView: View {
         context.stroke(Path(roundedRect: body, cornerRadius: 3), with: .color(Color.white.opacity(0.25)), lineWidth: 0.9)
 
         // Rotary barrel face
-        for barY in [43.0, 48.0, 53.0] {
+        for barY: CGFloat in [43, 48, 53] {
             let barrel = CGRect(x: 148, y: barY, width: 12, height: 3.2)
             context.fill(Path(roundedRect: barrel, cornerRadius: 1.4), with: .color(Color(red: 0.14, green: 0.15, blue: 0.18)))
             context.fill(Path(ellipseIn: CGRect(x: 158, y: barY + 0.4, width: 2.4, height: 2.4)), with: .color(suit.coreGlow.opacity(0.8)))
@@ -352,8 +352,8 @@ struct SuitCanvasView: View {
 
         // Segmented ab plates
         for row in 0..<3 {
-            let y = 128.0 + Double(row) * 5.8
-            let w = 32.0 - Double(row) * 2.0
+            let y: CGFloat = 128.0 + CGFloat(row) * 5.8
+            let w: CGFloat = 32.0 - CGFloat(row) * 2.0
             let plate = CGRect(x: 90 - w / 2, y: y, width: w, height: 4.5)
             context.fill(Path(roundedRect: plate, cornerRadius: 1.5), with: metallicFill(from: CGPoint(x: 74, y: y), to: CGPoint(x: 106, y: y + 4)))
         }
@@ -518,7 +518,7 @@ struct SuitCanvasView: View {
         context.fill(skull, with: .color(Color.white.opacity(0.92)))
 
         // Cheek/jaw fangs
-        for x in [82.0, 86.5, 91.0, 95.5] {
+        for x: CGFloat in [82, 86.5, 91, 95.5] {
             let tooth = CGRect(x: x - 1.4, y: centerY + 5, width: 2.8, height: 11)
             context.fill(Path(roundedRect: tooth, cornerRadius: 1), with: .color(Color.white.opacity(0.9)))
         }
@@ -650,8 +650,4 @@ struct SuitCanvasView: View {
             context.stroke(bolt, with: .color(Color.white.opacity(0.95)), style: StrokeStyle(lineWidth: 1.2, lineJoin: .round))
         }
     }
-}
-
-private extension CGFloat {
-    var signValue: CGFloat { self < 0 ? -1 : 1 }
 }

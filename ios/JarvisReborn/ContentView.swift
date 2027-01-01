@@ -141,7 +141,7 @@ private struct CoreTabView: View {
                                             .font(.caption2)
                                             .opacity(0.75)
                                     }
-                                    .foregroundStyle(selected ? .black : .white)
+                                    .foregroundStyle(selected ? Color.black : Color.white)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 8)
                                     .background(
@@ -206,7 +206,7 @@ private struct CoreTabView: View {
                             } label: {
                                 Image(systemName: engine.isListening ? "stop.fill" : "mic.fill")
                                     .font(.headline.weight(.bold))
-                                    .foregroundStyle(engine.isListening ? .white : .black)
+                                    .foregroundStyle(engine.isListening ? Color.white : Color.black)
                                     .frame(width: 48, height: 48)
                                     .background(
                                         engine.isListening ? Color.red : engine.activePersona.accent,
@@ -439,7 +439,7 @@ private struct CallsTabView: View {
                                         } label: {
                                             Text(code)
                                                 .font(.caption.weight(.bold).monospaced())
-                                                .foregroundStyle(active ? .black : .white)
+                                                .foregroundStyle(active ? Color.black : Color.white)
                                                 .padding(.horizontal, 12)
                                                 .padding(.vertical, 7)
                                                 .background(active ? engine.activePersona.accent : HudPalette.surfaceHi, in: Capsule())

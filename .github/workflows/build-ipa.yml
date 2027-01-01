@@ -34,13 +34,14 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install XcodeGen (fast binary)
+      - name: Install XcodeGen
         run: |
           if ! command -v xcodegen >/dev/null 2>&1; then
             (
               curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip &&
               unzip -qo /tmp/xcodegen.zip -d /tmp/ &&
-              sudo /tmp/xcodegen/install.sh &&
+              cd /tmp/xcodegen &&
+              sudo ./install.sh &&
               rm -rf /tmp/xcodegen /tmp/xcodegen.zip
             ) || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install xcodegen
           fi
@@ -48,25 +49,28 @@ jobs:
 
       - name: Generate Xcode project
         working-directory: ios
-        run: xcodegen generate
-
-      - name: Build unsigned iOS app
         run: |
+          xcodegen generate
+          ls -la
+
+      - name: Archive unsigned iOS app
+        run: |
+          set -o pipefail
           xcodebuild -version
-          xcodebuild \
+          xcodebuild archive \
             -project ios/JarvisReborn.xcodeproj \
             -scheme JarvisReborn \
             -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/JarvisReborn.xcarchive" \
+            CODE_SIGN_STYLE=Manual \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            build
+            CODE_SIGN_IDENTITY=""
 
       - name: Package IPA
         run: |
-          APP_PATH="build/Build/Products/Release-iphoneos/JarvisReborn.app"
+          APP_PATH="$RUNNER_TEMP/JarvisReborn.xcarchive/Products/Applications/JarvisReborn.app"
           test -d "$APP_PATH"
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
