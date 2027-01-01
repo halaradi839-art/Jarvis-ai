@@ -3,8 +3,8 @@ package com.example.buddy
 import android.graphics.Color
 
 enum class BuddyStyle(val label: String, val subtitle: String) {
-    EXO_MECH("Exo-Armor", "Comic pixel hero"),
-    INVENTOR("Inventor", "Smart-glasses buddy"),
+    EXO_MECH("Exo-Armor", "Realistic HD armor"),
+    INVENTOR("Inventor", "Realistic studio hero"),
     DUO("Both Duo", "Side-by-side buddies");
 
     companion object {

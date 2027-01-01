@@ -38,7 +38,7 @@ class BuddyOverlayView(
         override fun run() {
             if (isAttachedToWindow && visibility == VISIBLE && animate) {
                 invalidate()
-                postDelayed(this, 66L) // ~15fps crisp pixel-art animation, ultra low battery
+                postDelayed(this, 33L) // ~30fps silky-smooth realistic armor animation
             }
         }
     }
